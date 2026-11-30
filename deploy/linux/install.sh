@@ -86,12 +86,12 @@ AUTOZAPAZ_SECURE_COOKIES="${AUTOZAPAZ_SECURE_COOKIES:-0}"
 [[ "${AUTOZAPAZ_RELEASE_PUBLIC_KEY:-}" =~ ^[A-Za-z0-9_-]{43}$ ]] || fail "Потрібен AUTOZAPAZ_RELEASE_PUBLIC_KEY (Ed25519 Base64URL, 43 символи)."
 # Resolve and validate production settings before creating users, directories or a venv.
 if [[ ! -f "$ENV_FILE" ]]; then
+    DJANGO_SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')"
     DJANGO_DEBUG="0"
     DJANGO_ALLOWED_HOSTS="localhost,127.0.0.1,[::1]"
     AUTOZAPAZ_DATA_DIR="$DATA_DIR"
     AUTOZAPAZ_BACKUP_DIR="$DATA_DIR/backups"
     AUTOZAPAZ_REQUIRE_LICENSE="1"
-else
 fi
 [[ -n "${DJANGO_SECRET_KEY:-}" ]] || fail "DJANGO_SECRET_KEY не може бути порожнім."
 [[ "${DJANGO_DEBUG:-}" == "0" ]] || fail "Для встановлення DEBUG має бути 0."
@@ -126,7 +126,6 @@ install -d -o "$SERVICE_USER" -g "$SERVICE_USER" -m 0750 "$APP_DIR/staticfiles"
 install -d -o root -g "$SERVICE_USER" -m 0750 "$CONFIG_DIR"
 
 if [[ ! -f "$ENV_FILE" ]]; then
-    SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')"
     umask 027
     {
         printf 'DJANGO_SECRET_KEY=%s\n' "$DJANGO_SECRET_KEY"
@@ -145,13 +144,6 @@ if [[ ! -f "$ENV_FILE" ]]; then
 else
     validate_env_file
     info "Наявний файл конфігурації збережено без змін: $ENV_FILE"
-    grep -q '^DJANGO_SECRET_KEY=.' "$ENV_FILE" || fail "У $ENV_FILE відсутній DJANGO_SECRET_KEY."
-    grep -q '^AUTOZAPAZ_LICENSE_PUBLIC_KEY=.' "$ENV_FILE" || fail "У $ENV_FILE не налаштовано AUTOZAPAZ_LICENSE_PUBLIC_KEY."
-    grep -q '^AUTOZAPAZ_RELEASE_PUBLIC_KEY=.' "$ENV_FILE" || fail "У $ENV_FILE не налаштовано AUTOZAPAZ_RELEASE_PUBLIC_KEY."
-    PUBLIC_KEY_VALUE="$(sed -n 's/^AUTOZAPAZ_LICENSE_PUBLIC_KEY=//p' "$ENV_FILE")"
-    RELEASE_KEY_VALUE="$(sed -n 's/^AUTOZAPAZ_RELEASE_PUBLIC_KEY=//p' "$ENV_FILE")"
-    [[ "$PUBLIC_KEY_VALUE" =~ ^[A-Za-z0-9_-]{43}$ ]] || fail "У $ENV_FILE некоректний відкритий Ed25519-ключ ліцензії."
-    [[ "$RELEASE_KEY_VALUE" == "$AUTOZAPAZ_RELEASE_PUBLIC_KEY" ]] || fail "Ключ підпису релізів у середовищі та конфігурації не збігається."
 fi
 
 info "Підготовка Python-середовища"
