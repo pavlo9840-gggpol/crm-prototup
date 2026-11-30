@@ -94,6 +94,15 @@ class LinuxDeploymentAssetsTests(SimpleTestCase):
         )
 
 
+    def test_installer_rejects_dangling_environment_symlink_before_writing_config(self):
+        script = (ROOT / "deploy/linux/install.sh").read_text(encoding="utf-8")
+        reject = script.index('[[ ! -L "$ENV_FILE" ]] || fail')
+        existence_check = script.index('if [[ -e "$ENV_FILE" ]]; then')
+        config_write = script.index('} > "$ENV_FILE"')
+        self.assertLess(reject, existence_check)
+        self.assertLess(reject, config_write)
+        self.assertIn("Файл конфігурації є символічним посиланням", script)
+
     def test_installer_normalizes_missing_legacy_settings_under_bash_nounset(self):
         script = (ROOT / "deploy/linux/install.sh").read_text(encoding="utf-8")
         start = script.index("# Older customer configurations may predate these optional settings.")
