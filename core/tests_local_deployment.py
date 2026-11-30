@@ -104,7 +104,7 @@ class LinuxDeploymentAssetsTests(SimpleTestCase):
         normalization = script[start:end]
 
         completed = subprocess.run(
-            ["/bin/bash", "-uc", normalization],
+            ["/bin/bash", "-uc", 'fail() { printf "Помилка: %s\\n" "$*" >&2; exit 1; }\\n' + normalization],
             capture_output=True,
             text=True,
             check=False,
