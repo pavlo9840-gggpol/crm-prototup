@@ -70,6 +70,9 @@ validate_env_file() {
     (( (8#$mode & 0022) == 0 )) || fail "Груповий або загальний запис у $ENV_FILE заборонений."
 }
 
+# Reject even dangling symlinks: -e follows the target and returns false for a broken link.
+[[ ! -L "$ENV_FILE" ]] || fail "Файл конфігурації є символічним посиланням; інсталяцію скасовано."
+
 if [[ -e "$ENV_FILE" ]]; then
     validate_env_file
     set -a
