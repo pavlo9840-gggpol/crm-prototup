@@ -84,6 +84,23 @@ AUTOZAPAZ_SECURE_COOKIES="${AUTOZAPAZ_SECURE_COOKIES:-0}"
 [[ "$AUTOZAPAZ_SECURE_COOKIES" == "0" || "$AUTOZAPAZ_SECURE_COOKIES" == "1" ]] || fail "AUTOZAPAZ_SECURE_COOKIES має бути 0 або 1."
 [[ "${AUTOZAPAZ_LICENSE_PUBLIC_KEY:-}" =~ ^[A-Za-z0-9_-]{43}$ ]] || fail "Потрібен AUTOZAPAZ_LICENSE_PUBLIC_KEY (Ed25519 Base64URL, 43 символи)."
 [[ "${AUTOZAPAZ_RELEASE_PUBLIC_KEY:-}" =~ ^[A-Za-z0-9_-]{43}$ ]] || fail "Потрібен AUTOZAPAZ_RELEASE_PUBLIC_KEY (Ed25519 Base64URL, 43 символи)."
+# Resolve and validate production settings before creating users, directories or a venv.
+if [[ ! -f "$ENV_FILE" ]]; then
+    DJANGO_DEBUG="0"
+    DJANGO_ALLOWED_HOSTS="localhost,127.0.0.1,[::1]"
+    AUTOZAPAZ_DATA_DIR="$DATA_DIR"
+    AUTOZAPAZ_BACKUP_DIR="$DATA_DIR/backups"
+    AUTOZAPAZ_REQUIRE_LICENSE="1"
+else
+fi
+[[ -n "${DJANGO_SECRET_KEY:-}" ]] || fail "DJANGO_SECRET_KEY не може бути порожнім."
+[[ "${DJANGO_DEBUG:-}" == "0" ]] || fail "Для встановлення DEBUG має бути 0."
+[[ "${DJANGO_ALLOWED_HOSTS:-}" =~ [^[:space:]] ]] || fail "DJANGO_ALLOWED_HOSTS не може бути порожнім."
+[[ "${AUTOZAPAZ_DATA_DIR:-}" == "$DATA_DIR" ]] || fail "AUTOZAPAZ_DATA_DIR має бути $DATA_DIR."
+[[ "${AUTOZAPAZ_BACKUP_DIR:-}" == "$DATA_DIR/backups" ]] || fail "AUTOZAPAZ_BACKUP_DIR має бути $DATA_DIR/backups."
+[[ "${AUTOZAPAZ_REQUIRE_LICENSE:-}" == "1" ]] || fail "AUTOZAPAZ_REQUIRE_LICENSE має бути 1."
+[[ "${AUTOZAPAZ_LICENSE_PUBLIC_KEY:-}" =~ ^[A-Za-z0-9_-]{43}$ ]] || fail "Некоректний відкритий Ed25519-ключ ліцензії."
+
 TRUSTED_VERIFIER_DIR="/usr/local/lib/autozapaz"
 TRUSTED_VERIFIER="$TRUSTED_VERIFIER_DIR/verify_release.py"
 [[ -d "$TRUSTED_VERIFIER_DIR" && ! -L "$TRUSTED_VERIFIER_DIR" ]] || fail "Не знайдено окремий довірений каталог bootstrap verifier: $TRUSTED_VERIFIER_DIR"
@@ -112,7 +129,7 @@ if [[ ! -f "$ENV_FILE" ]]; then
     SECRET_KEY="$(python3 -c 'import secrets; print(secrets.token_urlsafe(64))')"
     umask 027
     {
-        printf 'DJANGO_SECRET_KEY=%s\n' "$SECRET_KEY"
+        printf 'DJANGO_SECRET_KEY=%s\n' "$DJANGO_SECRET_KEY"
         printf 'DJANGO_DEBUG=0\n'
         printf 'DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,[::1]\n'
         printf 'DJANGO_CSRF_TRUSTED_ORIGINS=\n'
@@ -147,13 +164,8 @@ fi
 info "Підготовка конфігурації Django"
 # Configuration was validated and loaded before any package installation or migration.
 
-# Refuse unsafe or non-standard production configuration before migrations.
-[[ "${DJANGO_DEBUG:-}" == "0" ]] || fail "Для встановлення DEBUG має бути 0."
-[[ "${DJANGO_ALLOWED_HOSTS:-}" =~ [^[:space:]] ]] || fail "DJANGO_ALLOWED_HOSTS не може бути порожнім."
-[[ "${AUTOZAPAZ_DATA_DIR:-}" == "$DATA_DIR" ]] || fail "AUTOZAPAZ_DATA_DIR має бути $DATA_DIR."
-[[ "${AUTOZAPAZ_BACKUP_DIR:-}" == "$DATA_DIR/backups" ]] || fail "AUTOZAPAZ_BACKUP_DIR має бути $DATA_DIR/backups."
-[[ "${AUTOZAPAZ_REQUIRE_LICENSE:-}" == "1" ]] || fail "AUTOZAPAZ_REQUIRE_LICENSE має бути 1."
-[[ "${AUTOZAPAZ_LICENSE_PUBLIC_KEY:-}" =~ ^[A-Za-z0-9_-]{43}$ ]] || fail "Некоректний відкритий Ed25519-ключ ліцензії."
+# Production settings were validated before any system mutation or package installation.
+
 export DJANGO_SETTINGS_MODULE=config.settings
 runuser -u "$SERVICE_USER" -- env \
     DJANGO_SECRET_KEY="$DJANGO_SECRET_KEY" \
