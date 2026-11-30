@@ -54,6 +54,11 @@ done
 [[ -f "$SERVICE_SOURCE" ]] || fail "Не знайдено systemd unit: $SERVICE_SOURCE"
 command -v python3 >/dev/null 2>&1 || fail "Потрібен Python 3."
 command -v runuser >/dev/null 2>&1 || fail "Потрібна команда runuser (util-linux)."
+command -v systemctl >/dev/null 2>&1 || fail "Потрібен systemd (команда systemctl); інсталяція скасована до змін системи."
+command -v useradd >/dev/null 2>&1 || fail "Потрібна команда useradd."
+command -v install >/dev/null 2>&1 || fail "Потрібна команда install."
+command -v find >/dev/null 2>&1 || fail "Потрібна команда find."
+command -v stat >/dev/null 2>&1 || fail "Потрібна команда stat."
 [[ ! -e "$SERVICE_FILE" ]] || fail "Служба вже встановлена. Для неї використовуйте update.sh."
 
 validate_env_file() {
