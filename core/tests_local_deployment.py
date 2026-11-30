@@ -75,7 +75,7 @@ class LinuxDeploymentAssetsTests(SimpleTestCase):
         self.assertLess(script.index('[[ -n "${DJANGO_SECRET_KEY:-}" ]]'), script.index('info "Створення системного користувача та каталогів"'))
         self.assertLess(script.index('[[ "${DJANGO_DEBUG:-}" == "0" ]]'), script.index('info "Створення системного користувача та каталогів"'))
         self.assertLess(script.index('AUTOZAPAZ_DATA_DIR має бути'), script.index('info "Створення системного користувача та каталогів"'))
-        self.assertLess(script.index('python3 -m venv "$VENV_DIR"'), script.index('info "Підготовка Python-середовища"') + len('info "Підготовка Python-середовища"'))
+        self.assertLess(script.index('[[ "${DJANGO_DEBUG:-}" == "0" ]]'), script.index('python3 -m venv "$VENV_DIR"'))
         self.assertIn('UNIT_INSTALLED=0', script)
         self.assertIn('SERVICE_STARTED=0', script)
         self.assertIn('INSTALL_COMPLETE=0', script)
