@@ -94,6 +94,46 @@ class LinuxDeploymentAssetsTests(SimpleTestCase):
         )
 
 
+    def test_installer_failure_cleanup_preserves_customer_state_and_only_removes_installed_unit(self):
+        script = (ROOT / "deploy/linux/install.sh").read_text(encoding="utf-8")
+        start = script.index("on_exit() {")
+        end = script.index("\ntrap on_exit EXIT", start)
+        cleanup_function = script[start:end]
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            service_file = root / "autozapaz.service"
+            env_file = root / "autozapaz.env"
+            database = root / "db.sqlite3"
+            app_marker = root / "app-marker"
+            for path in (service_file, env_file, database, app_marker):
+                path.write_text("preserve", encoding="utf-8")
+
+            command = (
+                cleanup_function
+                + '\\n systemctl() { return 0; }'
+                + '\\n false'
+                + '\\n on_exit'
+            )
+            environment = {
+                **os.environ,
+                "SERVICE_FILE": str(service_file),
+                "SERVICE_STARTED": "0",
+                "INSTALL_COMPLETE": "0",
+                "UNIT_INSTALLED": "1",
+            }
+            completed = subprocess.run(
+                ["/bin/bash", "-c", command],
+                capture_output=True,
+                text=True,
+                check=False,
+                env=environment,
+            )
+            self.assertEqual(completed.returncode, 1, completed.stderr)
+            self.assertFalse(service_file.exists())
+            for path in (env_file, database, app_marker):
+                self.assertEqual(path.read_text(encoding="utf-8"), "preserve")
+
     def test_installer_rejects_dangling_environment_symlink_before_writing_config(self):
         script = (ROOT / "deploy/linux/install.sh").read_text(encoding="utf-8")
         reject = script.index('[[ ! -L "$ENV_FILE" ]] || fail')
