@@ -111,9 +111,9 @@ class LinuxDeploymentAssetsTests(SimpleTestCase):
 
             command = (
                 cleanup_function
-                + '\\n systemctl() { return 0; }'
-                + '\\n false'
-                + '\\n on_exit'
+                + "\\n systemctl() { return 0; }"
+                + "\\n false"
+                + "\\n on_exit"
             )
             environment = {
                 **os.environ,
