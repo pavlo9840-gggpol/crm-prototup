@@ -134,6 +134,18 @@ class LinuxDeploymentAssetsTests(SimpleTestCase):
             for path in (env_file, database, app_marker):
                 self.assertEqual(path.read_text(encoding="utf-8"), "preserve")
 
+            service_file.write_text("preserve", encoding="utf-8")
+            environment["UNIT_INSTALLED"] = "0"
+            completed = subprocess.run(
+                ["/bin/bash", "-c", command],
+                capture_output=True,
+                text=True,
+                check=False,
+                env=environment,
+            )
+            self.assertEqual(completed.returncode, 1, completed.stderr)
+            self.assertEqual(service_file.read_text(encoding="utf-8"), "preserve")
+
     def test_installer_rejects_dangling_environment_symlink_before_writing_config(self):
         script = (ROOT / "deploy/linux/install.sh").read_text(encoding="utf-8")
         reject = script.index('[[ ! -L "$ENV_FILE" ]] || fail')
