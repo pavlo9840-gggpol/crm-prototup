@@ -72,6 +72,7 @@ class FinancePeriodCloseTests(TestCase):
     def test_period_close_snapshot_includes_period_pnl_and_excludes_voided_entries(self):
         from django.utils import timezone
 
+        period_timestamp = timezone.make_aware(datetime(2026, 11, 15, 12, 0))
         product = Product.objects.create(
             company=self.company, name="Snapshot item", sku="SNAP-001",
             price=Decimal("50.00"), cost_price=Decimal("30.00"),
@@ -85,15 +86,18 @@ class FinancePeriodCloseTests(TestCase):
             company=self.company, sale=sale, product=product,
             quantity=Decimal("1.000"), original_price=Decimal("50.00"),
             price=Decimal("50.00"), cost_price=Decimal("30.00"),
-            earned_at=timezone.now(),
+            earned_at=period_timestamp,
         )
-        FinanceEntry.objects.create(
+        income_entry = FinanceEntry.objects.create(
             company=self.company, entry_type=FinanceEntry.INCOME,
             category="Other income", amount=Decimal("2.00"), created_by=self.user,
         )
-        FinanceEntry.objects.create(
+        expense_entry = FinanceEntry.objects.create(
             company=self.company, entry_type=FinanceEntry.EXPENSE,
             category="Operating expense", amount=Decimal("7.00"), created_by=self.user,
+        )
+        FinanceEntry.objects.filter(pk__in=[income_entry.pk, expense_entry.pk]).update(
+            created_at=period_timestamp,
         )
         voided = FinanceEntry.objects.create(
             company=self.company, entry_type=FinanceEntry.EXPENSE,
