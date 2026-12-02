@@ -159,7 +159,7 @@ class LinuxDeploymentAssetsTests(SimpleTestCase):
             service_file.write_text("unit", encoding="utf-8")
             command = (
                 cleanup_function
-                + "\nsystemctl() { printf '%s\\\n' \"$*\" >> \"$CALL_LOG\"; [[ \"$1\" != stop || \"$STOP_FAIL\" != 1 ]]; }"
+                + "\nsystemctl() { echo \"$*\" >> \"$CALL_LOG\"; [[ \"$1\" != stop || \"$STOP_FAIL\" != 1 ]]; }"
                 + "\nfalse"
                 + "\non_exit"
             )
