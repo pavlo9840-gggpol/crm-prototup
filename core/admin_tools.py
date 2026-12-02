@@ -222,6 +222,24 @@ def verify_backup_archive(source):
                 member = Path(name)
                 if name.startswith(("/", chr(92))) or chr(92) in name or ".." in member.parts:
                     raise ValueError(f"Небезпечний шлях у ZIP-архіві: {name}")
+                # ZIP names are later mapped to local filesystem paths. Reject
+                # aliases such as media//photo.jpg and media/./photo.jpg:
+                # otherwise two distinct archive members can overwrite the
+                # same restored file while both hashes still validate.
+                parts = name.split("/")
+                if info.is_dir():
+                    canonical_parts = parts[:-1] if parts[-1] == "" else []
+                else:
+                    canonical_parts = parts
+                if (
+                    not canonical_parts
+                    or any(part in ("", ".", "..") for part in canonical_parts)
+                    or (info.is_dir() and not name.endswith("/"))
+                    or (not info.is_dir() and name.endswith("/"))
+                ):
+                    raise ValueError(f"Неканонічний шлях у ZIP-архіві: {name}")
+                if name not in ("db.sqlite3", "manifest.json", "README.txt") and not name.startswith("media/"):
+                    raise ValueError(f"Непідтримуваний файл у резервній копії: {name}")
                 if info.file_size > MAX_BACKUP_MEMBER_SIZE:
                     raise ValueError(f"Файл у ZIP-архіві перевищує дозволений розмір: {name}")
                 mode = (info.external_attr >> 16) & 0o170000
