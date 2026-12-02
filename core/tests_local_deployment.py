@@ -149,7 +149,7 @@ class LinuxDeploymentAssetsTests(SimpleTestCase):
     def test_installer_cleanup_preserves_unit_if_started_service_cannot_be_stopped(self):
         script = (ROOT / "deploy/linux/install.sh").read_text(encoding="utf-8")
         start = script.index("on_exit() {")
-        end = script.index("\\ntrap on_exit EXIT", start)
+        end = script.index("\ntrap on_exit EXIT", start)
         cleanup_function = script[start:end]
 
         with tempfile.TemporaryDirectory() as temporary:
@@ -159,9 +159,9 @@ class LinuxDeploymentAssetsTests(SimpleTestCase):
             service_file.write_text("unit", encoding="utf-8")
             command = (
                 cleanup_function
-                + "\\nsystemctl() { printf '%s\\\\n' \"$*\" >> \"$CALL_LOG\"; [[ \"$1\" != stop || \"$STOP_FAIL\" != 1 ]]; }"
-                + "\\nfalse"
-                + "\\non_exit"
+                + "\nsystemctl() { printf '%s\\\n' \"$*\" >> \"$CALL_LOG\"; [[ \"$1\" != stop || \"$STOP_FAIL\" != 1 ]]; }"
+                + "\nfalse"
+                + "\non_exit"
             )
             environment = {
                 **os.environ,
