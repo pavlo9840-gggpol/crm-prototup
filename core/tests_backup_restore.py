@@ -96,6 +96,36 @@ class BackupArchiveTests(TransactionTestCase):
             admin_tools.verify_backup_archive(malicious.getvalue())
 
 
+    def test_verifier_rejects_noncanonical_media_paths_that_alias_on_restore(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            media_root = Path(temp_dir) / "media"
+            media_root.mkdir()
+            (media_root / "photo.txt").write_text("original media", encoding="utf-8")
+            data = self._make_archive(media_root)
+
+        with zipfile.ZipFile(io.BytesIO(data), "r") as source:
+            members = {name: source.read(name) for name in source.namelist()}
+        original_manifest = json.loads(members["manifest.json"])
+        original_payload = members["media/photo.txt"]
+
+        for alias in ("media//photo.txt", "media/./photo.txt"):
+            with self.subTest(alias=alias):
+                manifest = json.loads(json.dumps(original_manifest))
+                manifest["files"][alias] = dict(manifest["files"]["media/photo.txt"])
+                forged = io.BytesIO()
+                with zipfile.ZipFile(forged, "w") as archive:
+                    for name, payload in members.items():
+                        if name != "manifest.json":
+                            archive.writestr(name, payload)
+                    archive.writestr(alias, original_payload)
+                    archive.writestr(
+                        "manifest.json",
+                        json.dumps(manifest, ensure_ascii=False).encode("utf-8"),
+                    )
+
+                with self.assertRaisesRegex(ValueError, "Неканонічний шлях"):
+                    admin_tools.verify_backup_archive(forged.getvalue())
+
     def test_verifier_rejects_special_file_types(self):
         data = self._make_archive(Path(tempfile.gettempdir()) / "autozapaz-no-media")
         with zipfile.ZipFile(io.BytesIO(data), "r") as source:
