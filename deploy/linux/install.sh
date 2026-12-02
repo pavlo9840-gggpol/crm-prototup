@@ -22,13 +22,19 @@ on_exit() {
         exit "$exit_code"
     fi
     printf '\nІнсталяція завершилася помилкою (код %s). Виконую безпечне очищення служби.\n' "$exit_code" >&2
+    local service_stopped=1
     if [[ "$SERVICE_STARTED" -eq 1 ]]; then
-        systemctl stop autozapaz.service >/dev/null 2>&1 || true
+        if ! systemctl stop autozapaz.service >/dev/null 2>&1; then
+            service_stopped=0
+            printf 'КРИТИЧНО: не вдалося зупинити службу autozapaz.service; unit-файл залишено на місці, щоб не втратити контроль над можливо активним процесом.\\n' >&2
+        fi
     fi
-    if [[ "$UNIT_INSTALLED" -eq 1 ]]; then
+    if [[ "$UNIT_INSTALLED" -eq 1 && "$service_stopped" -eq 1 ]]; then
         systemctl disable autozapaz.service >/dev/null 2>&1 || true
         rm -f -- "$SERVICE_FILE"
         systemctl daemon-reload >/dev/null 2>&1 || true
+    elif [[ "$UNIT_INSTALLED" -eq 1 ]]; then
+        printf 'Unit-файл %s збережено; перевірте стан служби вручну перед повторною інсталяцією.\\n' "$SERVICE_FILE" >&2
     fi
     printf 'Каталог програми, конфігурація та дані збережені для діагностики/повторного запуску.\n' >&2
     exit "$exit_code"
