@@ -146,6 +146,61 @@ class LinuxDeploymentAssetsTests(SimpleTestCase):
             self.assertEqual(completed.returncode, 1, completed.stderr)
             self.assertEqual(service_file.read_text(encoding="utf-8"), "preserve")
 
+    def test_installer_cleanup_preserves_unit_if_started_service_cannot_be_stopped(self):
+        script = (ROOT / "deploy/linux/install.sh").read_text(encoding="utf-8")
+        start = script.index("on_exit() {")
+        end = script.index("\\ntrap on_exit EXIT", start)
+        cleanup_function = script[start:end]
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            service_file = root / "autozapaz.service"
+            call_log = root / "calls.log"
+            service_file.write_text("unit", encoding="utf-8")
+            command = (
+                cleanup_function
+                + "\\nsystemctl() { printf '%s\\\\n' \"$*\" >> \"$CALL_LOG\"; [[ \"$1\" != stop || \"$STOP_FAIL\" != 1 ]]; }"
+                + "\\nfalse"
+                + "\\non_exit"
+            )
+            environment = {
+                **os.environ,
+                "SERVICE_FILE": str(service_file),
+                "SERVICE_STARTED": "1",
+                "INSTALL_COMPLETE": "0",
+                "UNIT_INSTALLED": "1",
+                "STOP_FAIL": "1",
+                "CALL_LOG": str(call_log),
+            }
+            failed_stop = subprocess.run(
+                ["/bin/bash", "-c", command],
+                capture_output=True,
+                text=True,
+                check=False,
+                env=environment,
+            )
+            self.assertEqual(failed_stop.returncode, 1, failed_stop.stderr)
+            self.assertTrue(service_file.exists(), "unit must remain when service stop fails")
+            self.assertIn("КРИТИЧНО", failed_stop.stderr)
+            self.assertIn("stop autozapaz.service", call_log.read_text(encoding="utf-8"))
+
+            service_file.write_text("unit", encoding="utf-8")
+            call_log.write_text("", encoding="utf-8")
+            environment["STOP_FAIL"] = "0"
+            successful_stop = subprocess.run(
+                ["/bin/bash", "-c", command],
+                capture_output=True,
+                text=True,
+                check=False,
+                env=environment,
+            )
+            self.assertEqual(successful_stop.returncode, 1, successful_stop.stderr)
+            self.assertFalse(service_file.exists(), "unit may be removed after service stop succeeds")
+            calls = call_log.read_text(encoding="utf-8")
+            self.assertIn("stop autozapaz.service", calls)
+            self.assertIn("disable autozapaz.service", calls)
+            self.assertIn("daemon-reload", calls)
+
     def test_installer_rejects_dangling_environment_symlink_before_writing_config(self):
         script = (ROOT / "deploy/linux/install.sh").read_text(encoding="utf-8")
         reject = script.index('[[ ! -L "$ENV_FILE" ]] || fail')
