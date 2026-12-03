@@ -65,6 +65,29 @@ class BackupArchiveTests(TransactionTestCase):
                 self.assertIn("db.sqlite3", manifest["files"])
                 self.assertIn("media/photo.txt", manifest["files"])
 
+    def test_backup_aborts_if_media_file_changes_while_being_archived(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            media_root = Path(temp_dir) / "media"
+            media_root.mkdir()
+            media_file = media_root / "photo.bin"
+            media_file.write_bytes(b"original-media-content")
+
+            copy_stream = admin_tools._copy_backup_stream
+
+            def mutate_during_copy(source, destination, digest):
+                first_chunk = source.read(4)
+                destination.write(first_chunk)
+                digest.update(first_chunk)
+                # Simulate another process modifying the same inode during backup.
+                media_file.write_bytes(b"replacement-content")
+                return len(first_chunk) + copy_stream(source, destination, digest)
+
+            with override_settings(MEDIA_ROOT=media_root), patch.object(
+                admin_tools, "_copy_backup_stream", side_effect=mutate_during_copy
+            ):
+                with self.assertRaisesRegex(RuntimeError, "Медіафайл змінився під час резервного копіювання"):
+                    admin_tools.make_backup_zip()
+
     def test_manifest_detects_modified_media_file(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             media_root = Path(temp_dir) / "media"
