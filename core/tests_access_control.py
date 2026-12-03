@@ -4,7 +4,8 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from core.models import Company, StaffMembership, Product, StockAdjustment, StockMovement
+from core.models import (Company, StaffMembership, Product, StockAdjustment, StockMovement,
+                         FinanceEntry, BankAccount, BankTransaction, SettlementPayment)
 
 
 class StaffAccessControlTests(TestCase):
@@ -167,6 +168,12 @@ class StaffAccessControlTests(TestCase):
             "product_import",
             "print_stock_report",
             "print_movement_report",
+            "finance_ledger",
+            "cashflow_report",
+            "bank_ledger",
+            "bank_export_csv",
+            "settlements_home",
+            "supplier_balances_report",
         )
         for route in protected_routes:
             with self.subTest(route=route):
@@ -182,4 +189,38 @@ class StaffAccessControlTests(TestCase):
         )
         self.assertEqual(response.status_code, 403)
         self.assertEqual(PriceRule.objects.count(), before)
+
+    def test_cashier_cannot_mutate_finance_bank_or_settlement_ledgers_by_direct_post(self):
+        self.client.force_login(self.cashier)
+        before = {
+            "finance": FinanceEntry.objects.count(),
+            "accounts": BankAccount.objects.count(),
+            "bank": BankTransaction.objects.count(),
+            "settlements": SettlementPayment.objects.count(),
+        }
+
+        attempts = (
+            ("finance ledger", reverse("finance_ledger"), {
+                "entry_type": "expense", "category": "rent", "amount": "999.00",
+                "payment_method": "cash", "description": "unauthorized",
+            }),
+            ("bank account", reverse("bank_ledger"), {
+                "form_kind": "account", "bank_name": "Test", "iban": "UA000000000000000000000000000",
+                "holder": "Test", "currency": "UAH", "opening_balance": "0",
+            }),
+            ("bank import", reverse("bank_import"), {"account": "1"}),
+            ("bank void", reverse("bank_transaction_void", args=[1]), {"reason": "unauthorized"}),
+            ("settlement payment", reverse("settlement_payment_new", args=["purchase", 1]), {
+                "amount": "999.00", "payment_method": "bank",
+            }),
+        )
+        for label, url, data in attempts:
+            with self.subTest(operation=label):
+                response = self.client.post(url, data)
+                self.assertEqual(response.status_code, 403)
+
+        self.assertEqual(FinanceEntry.objects.count(), before["finance"])
+        self.assertEqual(BankAccount.objects.count(), before["accounts"])
+        self.assertEqual(BankTransaction.objects.count(), before["bank"])
+        self.assertEqual(SettlementPayment.objects.count(), before["settlements"])
 
