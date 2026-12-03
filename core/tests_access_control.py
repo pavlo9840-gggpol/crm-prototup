@@ -224,3 +224,48 @@ class StaffAccessControlTests(TestCase):
         self.assertEqual(BankTransaction.objects.count(), before["bank"])
         self.assertEqual(SettlementPayment.objects.count(), before["settlements"])
 
+    def test_manager_cannot_read_or_void_another_company_financial_records(self):
+        other_company = Company.objects.create(
+            name="Other isolated shop", slug="other-isolated-shop", owner=self.staff
+        )
+        other_account = BankAccount.objects.create(
+            company=other_company, bank_name="Other bank", iban="UA111111111111111111111111111",
+            holder="Other shop", currency="UAH",
+        )
+        other_bank_entry = BankTransaction.objects.create(
+            company=other_company, account=other_account, transaction_date="2026-12-03",
+            direction=BankTransaction.EXPENSE, category="rent", amount=Decimal("125.00"),
+            counterparty="Other shop", created_by=self.staff,
+        )
+        other_finance_entry = FinanceEntry.objects.create(
+            company=other_company, entry_type=FinanceEntry.EXPENSE, category="rent",
+            amount=Decimal("250.00"), payment_method="bank", description="Other shop expense",
+            created_by=self.staff,
+        )
+
+        self.client.force_login(self.staff)
+        bank_page = self.client.get(reverse("bank_ledger"))
+        finance_page = self.client.get(reverse("finance_ledger"))
+        self.assertEqual(bank_page.status_code, 200)
+        self.assertEqual(finance_page.status_code, 200)
+        self.assertNotContains(bank_page, "Other shop")
+        self.assertNotContains(finance_page, "Other shop expense")
+
+        bank_void = self.client.post(
+            reverse("bank_transaction_void", args=[other_bank_entry.pk]),
+            {"reason": "unauthorized cross-company attempt"},
+        )
+        finance_void = self.client.post(
+            reverse("finance_entry_void", args=[other_finance_entry.pk]),
+            {"reason": "unauthorized cross-company attempt"},
+        )
+        self.assertEqual(bank_void.status_code, 302)
+        self.assertEqual(finance_void.status_code, 302)
+
+        other_bank_entry.refresh_from_db()
+        other_finance_entry.refresh_from_db()
+        self.assertFalse(other_bank_entry.is_void)
+        self.assertFalse(other_finance_entry.is_void)
+        self.assertIsNone(other_bank_entry.voided_by)
+        self.assertIsNone(other_finance_entry.voided_by)
+\n
