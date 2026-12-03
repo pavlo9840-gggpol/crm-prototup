@@ -41,13 +41,13 @@ class CompanyContextMiddleware:
                 request.company_conflict = True
             elif user.is_superuser:
                 stores = Company.objects.order_by("pk")
-                if stores.exists():
-                    # Recovery administrators may open the first legacy store
-                    # to perform controlled cleanup; ordinary staff are blocked
-                    # when their account is attached to multiple stores.
+                if stores.count() == 1:
+                    # A recovery administrator may enter an unassigned single-store
+                    # installation, but must not guess which legacy store is active.
                     request.company = stores.first()
                     request.company_access = True
-                    request.company_conflict = stores.count() > 1
+                elif stores.count() > 1:
+                    request.company_conflict = True
 
         return self.get_response(request)
 
