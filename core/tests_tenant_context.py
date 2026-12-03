@@ -52,6 +52,21 @@ class CompanyContextTests(TestCase):
         self.assertIsNone(selected.company)
         self.assertTrue(selected.company_conflict)
 
+    def test_unassigned_superuser_is_blocked_when_multiple_legacy_stores_exist(self):
+        root = get_user_model().objects.create_superuser(
+            username="recovery-root", email="root@example.invalid", password="secret"
+        )
+        request = self.request_for(root)
+
+        self.assertIsNone(request.company)
+        self.assertFalse(request.company_access)
+        self.assertTrue(request.company_conflict)
+        self.assertFalse(company_queryset(Product.objects.all(), request).exists())
+
+        self.client.force_login(root)
+        self.assertEqual(self.client.get("/").status_code, 403)
+        self.assertEqual(self.client.get("/backup/").status_code, 403)
+
     def test_company_settings_are_separate_per_workspace(self):
         own_settings = CompanySettings.get(self.company)
         other_settings = CompanySettings.get(self.other_company)
