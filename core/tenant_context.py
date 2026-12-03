@@ -84,7 +84,8 @@ def company_required(view_func):
     @wraps(view_func)
     def wrapped(request, *args, **kwargs):
         if (getattr(request, "company", None) is None
-                or not getattr(request, "company_access", False)):
+                or not getattr(request, "company_access", False)
+                or getattr(request, "company_conflict", False)):
             return HttpResponseForbidden(
                 "Локальний магазин не налаштований або обліковий запис не має доступу."
             )
