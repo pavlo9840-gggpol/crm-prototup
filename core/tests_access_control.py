@@ -99,6 +99,9 @@ class StaffAccessControlTests(TestCase):
             email="root@example.invalid",
             password="test-password",
         )
+        # A global superuser is not allowed to guess a store when several
+        # legacy stores exist; grant this recovery admin explicit store scope.
+        StaffMembership.objects.create(company=self.company, user=root, role="admin")
 
         self.client.force_login(self.cashier)
         for route in ("user_list", "user_new", "backup"):
