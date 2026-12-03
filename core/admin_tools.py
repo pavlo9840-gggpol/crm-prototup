@@ -391,6 +391,52 @@ def restore_backup_archive(source, target_dir):
             shutil.rmtree(temporary_root, ignore_errors=True)
 
 
+def _copy_backup_stream(source, destination, digest):
+    """Copy one opened media-file snapshot while hashing the exact archived bytes."""
+    size = 0
+    while True:
+        chunk = source.read(1024 * 1024)
+        if not chunk:
+            break
+        destination.write(chunk)
+        digest.update(chunk)
+        size += len(chunk)
+    return size
+
+
+def _archive_media_file(archive, file_path, archive_name, media_root):
+    """Archive a regular media file from one no-follow descriptor and reject concurrent mutation."""
+    flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+    try:
+        descriptor = os.open(file_path, flags)
+    except OSError as exc:
+        raise RuntimeError(f"Не вдалося безпечно відкрити медіафайл {file_path}: {exc}") from exc
+
+    with os.fdopen(descriptor, "rb") as source:
+        before = os.fstat(source.fileno())
+        if not stat.S_ISREG(before.st_mode):
+            raise RuntimeError(f"Медіафайл не є звичайним файлом: {file_path}")
+        digest = hashlib.sha256()
+        with archive.open(archive_name, "w") as destination:
+            size = _copy_backup_stream(source, destination, digest)
+        after = os.fstat(source.fileno())
+        try:
+            current = file_path.stat()
+        except OSError as exc:
+            raise RuntimeError(f"Медіафайл змінився під час резервного копіювання: {file_path}") from exc
+
+    stable_fields = ("st_dev", "st_ino", "st_size", "st_mtime_ns", "st_ctime_ns")
+    if (
+        size != before.st_size
+        or any(getattr(before, field, None) != getattr(after, field, None) for field in stable_fields)
+        or any(getattr(before, field, None) != getattr(current, field, None) for field in ("st_dev", "st_ino"))
+    ):
+        raise RuntimeError(f"Медіафайл змінився під час резервного копіювання; повторіть спробу: {file_path}")
+    if media_root not in file_path.resolve().parents:
+        raise RuntimeError(f"Медіафайл вийшов за межі каталогу media: {file_path}")
+    return {"sha256": digest.hexdigest(), "size": size}
+
+
 def _write_backup_zip(output):
     """Write a consistent SQLite + media archive to a binary file-like object."""
     if connection.vendor != "sqlite":
@@ -424,8 +470,9 @@ def _write_backup_zip(output):
                     if media_root not in resolved.parents:
                         continue
                     archive_name = "media/" + file_path.relative_to(media).as_posix()
-                    archive.write(file_path, archive_name)
-                    files[archive_name] = {"sha256": _sha256_file(file_path), "size": file_path.stat().st_size}
+                    files[archive_name] = _archive_media_file(
+                        archive, file_path, archive_name, media_root
+                    )
             manifest = {
                 "format_version": 1,
                 "created_at": timezone.localtime().isoformat(),
