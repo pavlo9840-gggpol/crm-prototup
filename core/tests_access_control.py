@@ -331,7 +331,7 @@ class StaffAccessControlTests(TestCase):
             company=other_company, supplier=supplier, user=self.staff,
             number="FOREIGN-PURCHASE-SECRET", total=Decimal("30.00"),
         )
-        Sale.objects.create(
+        foreign_sale = Sale.objects.create(
             company=other_company, cashier=self.staff,
             number="FOREIGN-SALE-SECRET", status=Sale.DONE,
             total=Decimal("30.00"),
@@ -343,6 +343,7 @@ class StaffAccessControlTests(TestCase):
             ("purchase_order_print", [order.pk]),
             ("purchase_order_export_csv", [order.pk]),
             ("purchase_detail", [purchase.pk]),
+            ("sale_detail", [foreign_sale.pk]),
         )
         for route, args in protected_gets:
             with self.subTest(route=route):
@@ -351,7 +352,7 @@ class StaffAccessControlTests(TestCase):
 
         for doc_type, document_id in (
             ("purchase", purchase.pk),
-            ("sale_invoice", Sale.objects.get(number="FOREIGN-SALE-SECRET").pk),
+            ("sale_invoice", foreign_sale.pk),
         ):
             with self.subTest(doc_type=doc_type):
                 response = self.client.get(
@@ -359,6 +360,16 @@ class StaffAccessControlTests(TestCase):
                     {"ids": str(document_id)},
                 )
                 self.assertEqual(response.status_code, 404)
+
+        legacy_sale_print = self.client.get(
+            reverse("sale_print", args=[foreign_sale.pk]), follow=True
+        )
+        self.assertEqual(legacy_sale_print.status_code, 404)
+        foreign_sale_return = self.client.post(
+            reverse("sale_return", args=[foreign_sale.pk]),
+            {"refund_method": "card"},
+        )
+        self.assertEqual(foreign_sale_return.status_code, 404)
 
         update = self.client.post(
             reverse("purchase_order_update", args=[order.pk]),
