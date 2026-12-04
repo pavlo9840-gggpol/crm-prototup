@@ -268,4 +268,4 @@ class StaffAccessControlTests(TestCase):
         self.assertFalse(other_finance_entry.is_void)
         self.assertIsNone(other_bank_entry.voided_by)
         self.assertIsNone(other_finance_entry.voided_by)
-\n
+
