@@ -6,7 +6,7 @@ from unittest.mock import patch
 from django.urls import reverse
 
 from core.models import (Company, StaffMembership, Product, StockAdjustment, StockMovement,
-                         FinanceEntry, BankAccount, BankTransaction, SettlementPayment, Shipment)
+                         FinanceEntry, BankAccount, BankTransaction, SettlementPayment, Shipment, Supplier, PurchaseOrder, PurchaseOrderItem, Purchase, Sale)
 
 
 class StaffAccessControlTests(TestCase):
@@ -307,3 +307,75 @@ class StaffAccessControlTests(TestCase):
         self.assertFalse(foreign_shipment.ttn)
         self.assertEqual(foreign_shipment.status, "draft")
         self.assertEqual(foreign_shipment.api_error, "")
+
+
+    def test_manager_cannot_read_print_export_or_mutate_foreign_purchase_documents(self):
+        other_company = Company.objects.create(
+            name="Foreign purchase company", slug="foreign-purchase-company", owner=self.staff
+        )
+        supplier = Supplier.objects.create(
+            company=other_company, name="Foreign supplier secret", phone="+380000000001"
+        )
+        product = Product.objects.create(
+            company=other_company, name="Foreign product secret", sku="FOREIGN-PO-01"
+        )
+        order = PurchaseOrder.objects.create(
+            company=other_company, supplier=supplier, user=self.staff,
+            number="FOREIGN-PO-SECRET", status=PurchaseOrder.DRAFT,
+        )
+        item = PurchaseOrderItem.objects.create(
+            company=other_company, order=order, product=product,
+            quantity=Decimal("3.000"), cost_price=Decimal("10.00"),
+        )
+        purchase = Purchase.objects.create(
+            company=other_company, supplier=supplier, user=self.staff,
+            number="FOREIGN-PURCHASE-SECRET", total=Decimal("30.00"),
+        )
+        Sale.objects.create(
+            company=other_company, cashier=self.staff,
+            number="FOREIGN-SALE-SECRET", status=Sale.DONE,
+            total=Decimal("30.00"),
+        )
+
+        self.client.force_login(self.staff)
+        protected_gets = (
+            ("purchase_order_detail", [order.pk]),
+            ("purchase_order_print", [order.pk]),
+            ("purchase_order_export_csv", [order.pk]),
+            ("purchase_detail", [purchase.pk]),
+        )
+        for route, args in protected_gets:
+            with self.subTest(route=route):
+                response = self.client.get(reverse(route, args=args))
+                self.assertEqual(response.status_code, 404)
+
+        for doc_type, document_id in (
+            ("purchase", purchase.pk),
+            ("sale_invoice", Sale.objects.get(number="FOREIGN-SALE-SECRET").pk),
+        ):
+            with self.subTest(doc_type=doc_type):
+                response = self.client.get(
+                    reverse("print_docs", kwargs={"doc_type": doc_type}),
+                    {"ids": str(document_id)},
+                )
+                self.assertEqual(response.status_code, 404)
+
+        update = self.client.post(
+            reverse("purchase_order_update", args=[order.pk]),
+            {"expected_date": "2026-12-10", "note": "unauthorized"},
+        )
+        status = self.client.post(
+            reverse("purchase_order_status", args=[order.pk, "send"])
+        )
+        receive = self.client.post(
+            reverse("purchase_order_receive", args=[order.pk, item.pk]),
+            {"quantity": "1.000", "actual_cost": "10.00"},
+        )
+        for response in (update, status, receive):
+            self.assertEqual(response.status_code, 404)
+
+        order.refresh_from_db()
+        item.refresh_from_db()
+        self.assertEqual(order.status, PurchaseOrder.DRAFT)
+        self.assertEqual(order.note, "")
+        self.assertEqual(item.received_quantity, Decimal("0.000"))
