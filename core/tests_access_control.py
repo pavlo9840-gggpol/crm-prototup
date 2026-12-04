@@ -6,7 +6,7 @@ from unittest.mock import patch
 from django.urls import reverse
 
 from core.models import (Company, StaffMembership, Product, StockAdjustment, StockMovement,
-                         FinanceEntry, BankAccount, BankTransaction, SettlementPayment, Shipment, Supplier, PurchaseOrder, PurchaseOrderItem, Purchase, Sale)
+                         FinanceEntry, BankAccount, BankTransaction, SettlementPayment, Shipment, Supplier, PurchaseOrder, PurchaseOrderItem, Purchase, Sale, SupplierClaim, InventoryCount, InventoryCountItem)
 
 
 class StaffAccessControlTests(TestCase):
@@ -390,3 +390,72 @@ class StaffAccessControlTests(TestCase):
         self.assertEqual(order.status, PurchaseOrder.DRAFT)
         self.assertEqual(order.note, "")
         self.assertEqual(item.received_quantity, Decimal("0.000"))
+
+
+    def test_manager_cannot_read_or_mutate_foreign_supplier_claims_or_inventory_counts(self):
+        other_company = Company.objects.create(
+            name="Foreign claims and stocktake shop",
+            slug="foreign-claims-stocktake-shop",
+            owner=self.staff,
+        )
+        supplier = Supplier.objects.create(company=other_company, name="Foreign claim supplier")
+        product = Product.objects.create(
+            company=other_company, name="Foreign stock item", sku="FOREIGN-STOCK-01",
+            current_stock=Decimal("4.000"),
+        )
+        order = PurchaseOrder.objects.create(
+            company=other_company, supplier=supplier, user=self.staff,
+            number="FOREIGN-CLAIM-ORDER", status=PurchaseOrder.SENT,
+        )
+        order_item = PurchaseOrderItem.objects.create(
+            company=other_company, order=order, product=product,
+            quantity=Decimal("4.000"), received_quantity=Decimal("4.000"),
+            cost_price=Decimal("10.00"),
+        )
+        claim = SupplierClaim.objects.create(
+            company=other_company, order=order, order_item=order_item,
+            supplier=supplier, kind="damaged", quantity=Decimal("1.000"),
+            requested_amount=Decimal("10.00"), description="Foreign confidential claim",
+            created_by=self.staff,
+        )
+        count = InventoryCount.objects.create(
+            company=other_company, created_by=self.staff, note="Foreign confidential stocktake",
+        )
+        count_item = InventoryCountItem.objects.create(
+            company=other_company, inventory_count=count, product=product,
+            expected_quantity=Decimal("4.000"),
+        )
+
+        self.client.force_login(self.staff)
+        claim_list = self.client.get(reverse("supplier_claim_list"))
+        self.assertEqual(claim_list.status_code, 200)
+        self.assertNotContains(claim_list, "Foreign confidential claim")
+        self.assertNotContains(claim_list, claim.claim_number)
+
+        foreign_claim_update = self.client.post(
+            reverse("supplier_claim_update", args=[claim.pk]),
+            {"action": "accept", "supplier_response": "Unauthorized"},
+        )
+        foreign_claim_create = self.client.post(
+            reverse("supplier_claim_create", args=[order.pk, order_item.pk]),
+            {"kind": "damaged", "quantity": "1.000", "description": "Unauthorized claim"},
+        )
+        for response in (foreign_claim_update, foreign_claim_create):
+            self.assertEqual(response.status_code, 404)
+
+        for route in ("inventory_count_detail", "inventory_count_print"):
+            with self.subTest(route=route):
+                response = self.client.get(reverse(route, args=[count.pk]))
+                self.assertEqual(response.status_code, 404)
+        foreign_count_post = self.client.post(
+            reverse("inventory_count_detail", args=[count.pk]),
+            {f"counted_{count_item.pk}": "0", "action": "save"},
+        )
+        self.assertEqual(foreign_count_post.status_code, 404)
+
+        claim.refresh_from_db()
+        count_item.refresh_from_db()
+        self.assertEqual(claim.status, SupplierClaim.OPEN)
+        self.assertEqual(claim.supplier_response, "")
+        self.assertIsNone(count_item.counted_quantity)
+        self.assertEqual(InventoryCount.objects.filter(company=self.company).count(), 0)
