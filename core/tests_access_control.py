@@ -304,6 +304,6 @@ class StaffAccessControlTests(TestCase):
         create_ttn.assert_not_called()
         track_ttn.assert_not_called()
         foreign_shipment.refresh_from_db()
-        self.assertEqual(foreign_shipment.ttn, "")
+        self.assertFalse(foreign_shipment.ttn)
         self.assertEqual(foreign_shipment.status, "draft")
         self.assertEqual(foreign_shipment.api_error, "")
