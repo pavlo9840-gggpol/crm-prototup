@@ -2,10 +2,11 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from unittest.mock import patch
 from django.urls import reverse
 
 from core.models import (Company, StaffMembership, Product, StockAdjustment, StockMovement,
-                         FinanceEntry, BankAccount, BankTransaction, SettlementPayment)
+                         FinanceEntry, BankAccount, BankTransaction, SettlementPayment, Shipment)
 
 
 class StaffAccessControlTests(TestCase):
@@ -269,3 +270,40 @@ class StaffAccessControlTests(TestCase):
         self.assertIsNone(other_bank_entry.voided_by)
         self.assertIsNone(other_finance_entry.voided_by)
 
+
+
+    def test_manager_cannot_view_or_mutate_another_company_shipment_by_direct_id(self):
+        other_company = Company.objects.create(
+            name="Other shipping shop", slug="other-shipping-shop", owner=self.staff
+        )
+        foreign_shipment = Shipment.objects.create(
+            company=other_company,
+            recipient_name="Foreign recipient",
+            recipient_phone="+380000000000",
+            recipient_city="Other city",
+            created_by=self.staff,
+        )
+        self.client.force_login(self.staff)
+
+        listing = self.client.get(reverse("shipment_list"))
+        self.assertEqual(listing.status_code, 200)
+        self.assertNotContains(listing, "Foreign recipient")
+
+        with patch("core.shipping_views.create_ttn") as create_ttn, patch(
+            "core.shipping_views.track_ttn"
+        ) as track_ttn:
+            create_response = self.client.post(
+                reverse("shipment_create_ttn", args=[foreign_shipment.pk])
+            )
+            track_response = self.client.post(
+                reverse("shipment_track", args=[foreign_shipment.pk])
+            )
+
+        self.assertEqual(create_response.status_code, 404)
+        self.assertEqual(track_response.status_code, 404)
+        create_ttn.assert_not_called()
+        track_ttn.assert_not_called()
+        foreign_shipment.refresh_from_db()
+        self.assertEqual(foreign_shipment.ttn, "")
+        self.assertEqual(foreign_shipment.status, "draft")
+        self.assertEqual(foreign_shipment.api_error, "")
