@@ -35,6 +35,22 @@ class UnifiedNavigationTests(TestCase):
         self.assertContains(response, reverse("receive_home"))
         self.assertContains(response, reverse("supplier_prices"))
 
+    def test_staff_dashboard_uses_ordered_operational_layout(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'class="dash-hero"')
+        self.assertContains(response, 'class="dash-kpis"')
+        self.assertContains(response, 'class="dash-layout"')
+
+    def test_pos_exposes_repeat_last_item_and_cashier_shortcuts(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse("pos"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="repeat"')
+        self.assertContains(response, "F6 · повтор")
+        self.assertContains(response, "Повторити")
+
     def test_cashier_is_redirected_to_point_of_sale_from_dashboard(self):
         self.client.force_login(self.cashier)
         response = self.client.get(reverse("dashboard"))
