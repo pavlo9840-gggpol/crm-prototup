@@ -2317,6 +2317,25 @@ def settings_home(request):
 @login_required
 @company_required
 @tenant_staff_only
+def design_settings(request):
+    from .theme_config import PRESETS, DEFAULT_PALETTE, normalize_palette, normalize_theme_config
+    settings_obj = CompanySettings.get(request.company)
+    current = normalize_theme_config(settings_obj.theme_config)
+    if request.method == "POST":
+        preset = (request.POST.get("preset") or "custom").strip().lower()
+        if preset in PRESETS:
+            palette = PRESETS[preset]["colors"].copy()
+        else:
+            palette = normalize_palette({key: request.POST.get(key, "") for key in DEFAULT_PALETTE}, fallback=current["palette"])
+            preset = "custom"
+        settings_obj.theme_config = {"preset": preset, "palette": palette}
+        settings_obj.save(update_fields=["theme_config"])
+        messages.success(request, "Дизайн інтерфейсу збережено для цього магазину.")
+        return redirect("design_settings")
+    presets = [{"id": key, "label": item["label"], "description": item["description"], "colors": item["colors"]} for key,item in PRESETS.items()]
+    return render(request, "core/design_settings.html", {"palette": current["palette"], "active_preset": current["preset"], "presets": presets})
+
+
 def business_profile(request):
     company = request.company
     form = BusinessProfileForm(request.POST or None, instance=company)
