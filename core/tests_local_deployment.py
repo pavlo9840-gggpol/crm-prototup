@@ -1166,3 +1166,32 @@ class SignedReleaseVerificationTests(SimpleTestCase):
             self._make_signed_release(root, private_key)
             with self.assertRaisesRegex(ValueError, "version mismatch"):
                 verify_release(root, encoded_key, "9.9.9")
+
+
+class WindowsDeploymentAssetsTests(SimpleTestCase):
+    def test_windows_bundle_contains_embedded_runtime_and_service_assets(self):
+        deploy = ROOT / "deploy" / "windows"
+        for relative in (
+            "build.ps1", "service.xml", "install.ps1", "uninstall.ps1",
+            "Kramo.iss", "README.md",
+        ):
+            with self.subTest(asset=relative):
+                self.assertTrue((deploy / relative).is_file())
+        build = (deploy / "build.ps1").read_text(encoding="utf-8")
+        service = (deploy / "service.xml").read_text(encoding="utf-8")
+        installer = (deploy / "install.ps1").read_text(encoding="utf-8")
+        self.assertIn("python-embed-amd64.zip", build)
+        self.assertIn("python312._pth", build)
+        self.assertIn("pip install", build)
+        self.assertIn("127.0.0.1:8000", service)
+        self.assertIn("KramoService.exe", installer)
+        self.assertIn("__DJANGO_SECRET_KEY__", service)
+        self.assertIn("$env:AUTOZAPAZ_DATA_DIR=Join-Path $Data 'data'", installer)
+
+    def test_windows_service_is_not_exposed_to_lan_and_data_is_separate(self):
+        service = (ROOT / "deploy" / "windows" / "service.xml").read_text(encoding="utf-8")
+        installer = (ROOT / "deploy" / "windows" / "uninstall.ps1").read_text(encoding="utf-8")
+        self.assertIn("--listen=127.0.0.1:8000", service)
+        self.assertIn("%ProgramData%\\Kramo\\data", service)
+        self.assertIn("if($RemoveBusinessData)", installer)
+        self.assertIn("Business data is preserved", installer)
