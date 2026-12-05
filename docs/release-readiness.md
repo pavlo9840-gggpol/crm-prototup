@@ -1,4 +1,4 @@
-# Release readiness — АвтоЗапас
+# Release readiness — Kramo
 
 Оновлено: 2026-12-05. Цей документ описує стан гілки `feature/unified-autozapaz-workflows`, а не обіцянку готовності до продажу.
 
