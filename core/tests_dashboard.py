@@ -49,6 +49,7 @@ class UnifiedNavigationTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Темний")
         self.assertContains(response, "М’ятний")
+        self.assertContains(response, 'data-bg="#1c232b" data-card="#252e38"')
         response = self.client.post(reverse("design_settings"), {"preset": "mint"})
         self.assertRedirects(response, reverse("design_settings"))
         from core.models import CompanySettings
