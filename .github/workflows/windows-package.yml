@@ -25,7 +25,7 @@ jobs:
       - name: Compile installer
         shell: pwsh
         run: |
-          $Compiler = "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe"
+          $Compiler = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
           & $Compiler ./deploy/windows/Kramo.iss
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
       - name: Upload installer artifact
