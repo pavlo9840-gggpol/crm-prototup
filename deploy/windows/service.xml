@@ -1,0 +1,19 @@
+<service>
+  <id>KramoLocalCRM</id>
+  <name>Kramo CRM</name>
+  <description>Kramo local business management system</description>
+  <executable>%BASE%\runtime\python.exe</executable>
+  <arguments>-m waitress --listen=127.0.0.1:8000 --threads=8 config.wsgi:application</arguments>
+  <workingdirectory>%BASE%\app</workingdirectory>
+  <startmode>Automatic</startmode>
+  <stoptimeout>30sec</stoptimeout>
+  <onfailure action="restart" delay="5 sec"/>
+  <logpath>%ProgramData%\Kramo\logs</logpath>
+  <log mode="roll-by-size"><sizeThreshold>10240</sizeThreshold><keepFiles>8</keepFiles></log>
+  <env name="DJANGO_DEBUG" value="0"/>
+  <env name="DJANGO_ALLOWED_HOSTS" value="localhost,127.0.0.1,[::1]"/>
+  <env name="AUTOZAPAZ_DATA_DIR" value="%ProgramData%\Kramo\data"/>
+  <env name="AUTOZAPAZ_BACKUP_DIR" value="%ProgramData%\Kramo\backups"/>
+  <env name="AUTOZAPAZ_REQUIRE_LICENSE" value="1"/>
+  <env name="AUTOZAPAZ_SECURE_COOKIES" value="0"/>
+</service>
