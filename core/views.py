@@ -2336,6 +2336,9 @@ def design_settings(request):
     return render(request, "core/design_settings.html", {"palette": current["palette"], "active_preset": current["preset"], "presets": presets})
 
 
+@login_required
+@company_required
+@tenant_staff_only
 def business_profile(request):
     company = request.company
     form = BusinessProfileForm(request.POST or None, instance=company)
