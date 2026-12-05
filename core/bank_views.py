@@ -467,8 +467,23 @@ def bank_reconciliation_void(request, pk):
         messages.error(request, "Вкажіть причину скасування звірки.")
         return redirect("bank_ledger")
     with transaction.atomic():
-        reconciliation = BankReconciliation.objects.select_for_update().filter(
+        candidate = BankReconciliation.objects.filter(
             pk=pk, company=request.company, is_void=False,
+        ).values("bank_transaction_id").first()
+        if not candidate:
+            messages.error(request, "Звірку не знайдено або вже скасовано.")
+            return redirect("bank_ledger")
+        # Use the same lock order as bank_reconcile and bank_transaction_void:
+        # bank transaction first, then its reconciliation. This serializes a
+        # void against a concurrent re-match and avoids a unique-constraint 500.
+        entry = BankTransaction.objects.select_for_update().filter(
+            pk=candidate["bank_transaction_id"], company=request.company,
+        ).first()
+        if not entry:
+            messages.error(request, "Банківську операцію не знайдено.")
+            return redirect("bank_ledger")
+        reconciliation = BankReconciliation.objects.select_for_update().filter(
+            pk=pk, company=request.company, bank_transaction=entry, is_void=False,
         ).first()
         if not reconciliation:
             messages.error(request, "Звірку не знайдено або вже скасовано.")
