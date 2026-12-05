@@ -54,7 +54,8 @@ class UniversalStoreProfileTests(TestCase):
         request.active_license = None
         nav = layout(request)
         group_titles = [group["title"] for group in nav["nav_groups"]]
-        \n        automotive_routes = {item["name"] for group in nav["nav_groups"] for item in group["items"]}\n        self.assertTrue({"car_parts", "catalogue_home", "crossrefs", "parts_import"} <= automotive_routes)
+        automotive_routes = {item["name"] for group in nav["nav_groups"] for item in group["items"]}
+        self.assertTrue({"car_parts", "catalogue_home", "crossrefs", "parts_import"} <= automotive_routes)
 
     def test_owner_can_change_store_profile_without_losing_existing_products(self):
         User = get_user_model()
