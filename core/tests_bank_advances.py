@@ -89,6 +89,32 @@ class BankAdvanceReconciliationTest(TestCase):
         self.assertIn("Аванс клієнта", content)
         self.assertIn(str(advance.amount), content)
 
+    def test_voided_reconciliation_can_be_rematched_without_losing_audit_history(self):
+        advance = self._advance(AccountAdvance.CUSTOMER)
+        entry = self._entry(BankTransaction.INCOME)
+        url = f"/bank/{entry.pk}/reconcile/"
+        self.client.post(url, {"match_ref": f"advance:{advance.pk}"})
+        original = BankReconciliation.objects.get(bank_transaction=entry, is_void=False)
+
+        response = self.client.post(
+            f"/bank/reconciliation/{original.pk}/void/", {"reason": "Виправлення звірки"}
+        )
+        self.assertEqual(response.status_code, 302)
+        original.refresh_from_db()
+        self.assertTrue(original.is_void)
+        self.assertEqual(original.void_reason, "Виправлення звірки")
+
+        response = self.client.post(url, {"match_ref": f"advance:{advance.pk}"})
+        self.assertEqual(response.status_code, 302)
+        active = BankReconciliation.objects.get(bank_transaction=entry, is_void=False)
+        self.assertNotEqual(active.pk, original.pk)
+        self.assertEqual(
+            BankReconciliation.objects.filter(bank_transaction=entry).count(), 2
+        )
+        self.assertEqual(
+            BankReconciliation.objects.filter(bank_transaction=entry, is_void=False).count(), 1
+        )
+
     def test_model_rejects_cash_advance_and_wrong_amount(self):
         cash_advance = self._advance(AccountAdvance.CUSTOMER, payment_method="cash")
         entry = self._entry(BankTransaction.INCOME)
