@@ -19,10 +19,10 @@ SolidCompression=yes
 WizardStyle=modern
 Uninstallable=yes
 [Dirs]
-Name: "{commonappdata}\Kramo"; Permissions: system-full administrators-full
-Name: "{commonappdata}\Kramo\data"; Permissions: system-full administrators-full
-Name: "{commonappdata}\Kramo\backups"; Permissions: system-full administrators-full
-Name: "{commonappdata}\Kramo\logs"; Permissions: system-full administrators-full
+Name: "{commonappdata}\Kramo"; Permissions: system-full admins-full
+Name: "{commonappdata}\Kramo\data"; Permissions: system-full admins-full
+Name: "{commonappdata}\Kramo\backups"; Permissions: system-full admins-full
+Name: "{commonappdata}\Kramo\logs"; Permissions: system-full admins-full
 [Files]
 Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 [Icons]
