@@ -94,6 +94,16 @@ class UnifiedNavigationTests(TestCase):
         self.assertIn(".pos-drawer", css)
         self.assertIn(".product-row", css)
         self.assertIn(".dash-workflow", css)
+        for selector in (
+            "main .product-row", "main .product-photo", "main form.filter",
+            "main .theme-choice", "main .color-field", "main .preview-card",
+            "main .mbox", "main .tabs button", "main .msg.warning",
+        ):
+            with self.subTest(selector=selector):
+                self.assertIn(selector, css)
+        self.assertIn("background:var(--card)!important", css)
+        self.assertIn("color:var(--pri-text)", css)
+        self.assertIn("color-mix(in srgb,#d97706 5%,var(--card))", css)
 
     def test_staff_dashboard_renders_integrated_workspaces(self):
         self.client.force_login(self.staff)
