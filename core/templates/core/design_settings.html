@@ -30,7 +30,7 @@
 <input type="hidden" name="preset" id="preset-value" value="{{ active_preset }}">
 <h3>Готові теми</h3><div class="theme-grid">
 {% for preset in presets %}
-<button type="button" class="theme-choice" data-preset="{{ preset.id }}" aria-pressed="{% if active_preset == preset.id %}true{% else %}false{% endif %}" {% for key,value in preset.colors.items %}data-{{ key }}="{{ value }}"{% endfor %}>
+<button type="button" class="theme-choice" data-preset="{{ preset.id }}" aria-pressed="{% if active_preset == preset.id %}true{% else %}false{% endif %}" {% for key,value in preset.colors.items %} data-{{ key }}="{{ value }}"{% endfor %}>
 <span class="swatches"><i style="background:{{ preset.colors.bg }}"></i><i style="background:{{ preset.colors.card }}"></i><i style="background:{{ preset.colors.side }}"></i><i style="background:{{ preset.colors.primary }}"></i></span>
 <b>{{ preset.label }}</b><small>{{ preset.description }}</small></button>
 {% endfor %}</div>
