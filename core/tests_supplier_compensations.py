@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.db.models import Sum
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -82,7 +83,7 @@ class SupplierCompensationTests(TestCase):
         self.assertEqual(
             SupplierCompensation.objects.filter(
                 supplier_return=self.returned, is_void=False
-            ).aggregate(total=__import__("django.db.models", fromlist=["Sum"]).Sum("amount"))["total"],
+            ).aggregate(total=Sum("amount"))["total"],
             Decimal("125.00"),
         )
 
