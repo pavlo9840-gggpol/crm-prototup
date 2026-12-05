@@ -1,7 +1,7 @@
 [CmdletBinding()]
 $ErrorActionPreference='Stop'; Set-StrictMode -Version Latest
 $Root=Split-Path -Parent $MyInvocation.MyCommand.Path; $Data=Join-Path $env:ProgramData 'Kramo'
-$EnvFile=Join-Path $Data 'kramo.env'; $ServiceExe=Join-Path $Root 'KramoService.exe'; $Python=Join-Path $Root 'runtime\python.exe'; $App=Join-Path $Root 'app'; $ServiceName='KramoLocalCRM'
+$EnvFile=Join-Path $Data 'kramo.env'; $ServiceHome=Join-Path $Data 'service'; $ServiceExe=Join-Path $ServiceHome 'KramoService.exe'; $Python=Join-Path $Root 'runtime\python.exe'; $App=Join-Path $Root 'app'; $ServiceName='KramoLocalCRM'
 $IsAdmin=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if(-not $IsAdmin){throw 'Run the installer as Administrator.'}
 if(-not(Test-Path $Python) -or -not(Test-Path $ServiceExe) -or -not(Test-Path (Join-Path $App 'manage.py'))){throw 'Installation payload is incomplete.'}
@@ -12,15 +12,17 @@ if(-not(Test-Path $EnvFile)){
  @("DJANGO_SECRET_KEY=$Secret","DJANGO_DEBUG=0","DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,[::1]","AUTOZAPAZ_DATA_DIR=$(Join-Path $Data 'data')","AUTOZAPAZ_BACKUP_DIR=$(Join-Path $Data 'backups')","AUTOZAPAZ_REQUIRE_LICENSE=0","AUTOZAPAZ_SECURE_COOKIES=0") | Set-Content -Path $EnvFile -Encoding ASCII
 }
 else {
- $ExistingSecret=(Get-Content $EnvFile | Where-Object {$_ -match '^DJANGO_SECRET_KEY=' | Select-Object -First 1})
+ $ExistingSecret=(Get-Content $EnvFile | Where-Object {$_ -match '^DJANGO_SECRET_KEY='} | Select-Object -First 1)
  if(-not $ExistingSecret){throw 'Existing Kramo configuration has no DJANGO_SECRET_KEY.'}
  $Secret=$ExistingSecret.Substring('DJANGO_SECRET_KEY='.Length)
 }
-$ServiceConfigPath=Join-Path $Root 'KramoService.xml'
-if(-not(Test-Path $ServiceConfigPath)){throw 'WinSW service configuration is missing.'}
-$ServiceXml=Get-Content -Raw -Path $ServiceConfigPath
-$ServiceXml=$ServiceXml.Replace('__DJANGO_SECRET_KEY__',$Secret)
-Set-Content -Path $ServiceConfigPath -Value $ServiceXml -Encoding UTF8
+$ServiceTemplate=Join-Path $Root 'KramoService.xml'
+if(-not(Test-Path $ServiceTemplate)){throw 'WinSW service configuration is missing.'}
+New-Item -ItemType Directory -Force -Path $ServiceHome | Out-Null
+Copy-Item -LiteralPath (Join-Path $Root 'KramoService.exe') -Destination $ServiceExe -Force
+$ServiceXml=Get-Content -Raw -Path $ServiceTemplate
+$ServiceXml=$ServiceXml.Replace('__DJANGO_SECRET_KEY__',$Secret).Replace('__PYTHON_EXE__',$Python).Replace('__APP_DIR__',$App)
+Set-Content -Path (Join-Path $ServiceHome 'KramoService.xml') -Value $ServiceXml -Encoding UTF8
 $Acl=Get-Acl $Data; $Acl.SetAccessRuleProtection($true,$false)
 $SystemRule=New-Object System.Security.AccessControl.FileSystemAccessRule('SYSTEM','FullControl','ContainerInherit,ObjectInherit','None','Allow')
 $AdminRule=New-Object System.Security.AccessControl.FileSystemAccessRule('Administrators','FullControl','ContainerInherit,ObjectInherit','None','Allow')
