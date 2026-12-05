@@ -89,6 +89,17 @@ main .theme-choice small,main .color-field small,main .preview-side{color:var(--
 main .preview-top,main .preview-side{background:var(--side);border-color:var(--line)}
 main .preview-action{background:var(--pri);color:var(--pri-text)}
 main .design-intro{color:var(--mute)}
+
+main fieldset.card,main pre{background:var(--card);color:var(--ink);border-color:var(--line)}
+main legend{color:var(--ink)}
+main .low,main tr.low td{background:color-mix(in srgb,var(--warn) 10%,var(--card))}
+main .out,main tr.out td{background:color-mix(in srgb,var(--bad) 10%,var(--card))}
+main .ovd{background:color-mix(in srgb,var(--bad) 10%,var(--card))!important;color:var(--ink)}
+main .soon{background:color-mix(in srgb,var(--warn) 11%,var(--card))!important;color:var(--ink)}
+main .tag.ok{background:var(--ok-soft);color:#126b3b}
+main .tag.warn,main .tag.warning{background:var(--warn-soft);color:#7a5200}
+main .tag.bad{background:var(--bad-soft);color:#8a2515}
+main .tag.info{background:var(--pri-soft);color:var(--pri)}
 main .table-wrap{border-color:var(--line)}
 main .pos-heading p,main .pos-hint{color:var(--mute)}
 main .mbox{background:var(--card)!important;color:var(--ink);border-color:var(--line)}
