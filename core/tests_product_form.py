@@ -107,8 +107,8 @@ class ProductFormUxTest(TestCase):
 
     def test_new_navigation_groups_and_pages_render(self):
         html = self.adm.get("/").content.decode()
-        self.assertIn("Постачальники та ціни", html)
-        self.assertIn("Каталог автозапчастин", html)
+        self.assertIn("Постачання та ціни", html)
+        self.assertIn("Каталог запчастин", html)
         self.assertIn("burger", html)
         for u in ("/products/", "/supplier-prices/", "/crossrefs/", "/customers/new/", "/orders/", "/my-sales/", "/pos/"):
             self.assertEqual(self.adm.get(u).status_code, 200, u)
