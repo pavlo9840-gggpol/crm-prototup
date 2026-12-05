@@ -122,10 +122,13 @@ def print_docs(request, doc_type):
         raise Http404
     if doc_type != "receipt" and getattr(getattr(request, "staff_membership", None), "role", "") not in ("owner", "admin", "manager"):
         raise PermissionDenied
-    ctxs = docs.load(doc_type, request)
-    if doc_type == "pricetag" and not ctxs:
-        messages.warning(request, "Спочатку позначте один або кілька товарів у списку, а потім натисніть «Друк / перегляд» або «PDF».")
-        return redirect("product_list")
+    try:
+        ctxs = docs.load(doc_type, request)
+    except Http404:
+        if doc_type == "pricetag":
+            messages.warning(request, "Спочатку позначте один або кілька товарів у списку, а потім натисніть «Друк / перегляд» або «PDF».")
+            return redirect("product_list")
+        raise
     tpl = pick_template(doc_type, request.GET.get("template"), request.company)
     res, err = _sanitize_or_400(tpl.layout, doc_type)
     if err:
