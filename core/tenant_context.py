@@ -141,7 +141,7 @@ class LicenseFeatureMiddleware:
 
     def __call__(self, request):
         from django.shortcuts import render
-        from .license_entitlements import FEATURE_LABELS, feature_for_path, feature_is_enabled
+        from .license_entitlements import FEATURE_LABELS, PRO_FEATURES, feature_for_path, feature_is_enabled
         from .licensing import get_active_license, license_is_required
 
         claims = get_active_license()
@@ -149,14 +149,10 @@ class LicenseFeatureMiddleware:
         feature = feature_for_path(request.path)
         if feature and license_is_required() and claims:
             if not feature_is_enabled(claims, feature):
-                pro_features = {
-                    "supplier_api", "supplier_prices", "vehicle_catalogue", "crossrefs",
-                    "advanced_pricing", "payroll", "nova_poshta", "advanced_analytics",
-                }
                 return render(request, "core/license_feature_required.html", {
                     "required_feature": FEATURE_LABELS.get(feature, feature),
                     "current_plan": claims["plan"].upper(),
-                    "required_plan": "PRO" if feature in pro_features else "BUSINESS",
+                    "required_plan": "PRO" if feature in PRO_FEATURES else "BUSINESS",
                 }, status=403)
         return self.get_response(request)
 
