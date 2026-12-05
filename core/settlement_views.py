@@ -709,27 +709,29 @@ def advance_new(request, party_type, pk):
     if request.method == "POST" and form.is_valid():
         amount = form.cleaned_data["amount"]
         method = form.cleaned_data["payment_method"]
-        shift = None
-        drawer_after = counts = kind = None
-        if method == "cash":
-            shift = Shift.objects.select_for_update().filter(
-                company=request.company, cashier=request.user, closed_at__isnull=True
-            ).first()
-            if not shift:
-                messages.error(request, "Для готівкового авансу відкрийте власну касову зміну.")
-                return redirect("advance_new", party_type=party_type, pk=pk)
-            drawer = cashlib.clean(shift.drawer)
-            if is_customer:
-                counts = cashlib.decompose(cashlib.to_kop(amount))
-                drawer_after, kind = cashlib.add(drawer, counts), "in"
-            else:
-                counts = cashlib.make_change(cashlib.to_kop(amount), drawer)
-                if counts is None:
-                    messages.error(request, "У касі недостатньо готівки потрібного номіналу для авансу постачальнику.")
-                    return redirect("advance_new", party_type=party_type, pk=pk)
-                drawer_after, kind = cashlib.add(drawer, counts, -1), "out"
-
         with transaction.atomic():
+            shift = None
+            drawer_after = counts = kind = None
+            if method == "cash":
+                # The row lock and drawer calculation must share the transaction
+                # with the advance and cash-operation writes (PostgreSQL requires it).
+                shift = Shift.objects.select_for_update().filter(
+                    company=request.company, cashier=request.user, closed_at__isnull=True
+                ).first()
+                if not shift:
+                    messages.error(request, "Для готівкового авансу відкрийте власну касову зміну.")
+                    return redirect("advance_new", party_type=party_type, pk=pk)
+                drawer = cashlib.clean(shift.drawer)
+                if is_customer:
+                    counts = cashlib.decompose(cashlib.to_kop(amount))
+                    drawer_after, kind = cashlib.add(drawer, counts), "in"
+                else:
+                    counts = cashlib.make_change(cashlib.to_kop(amount), drawer)
+                    if counts is None:
+                        messages.error(request, "У касі недостатньо готівки потрібного номіналу для авансу постачальнику.")
+                        return redirect("advance_new", party_type=party_type, pk=pk)
+                    drawer_after, kind = cashlib.add(drawer, counts, -1), "out"
+
             advance = AccountAdvance.objects.create(
                 company=request.company, created_by=request.user, amount=amount, remaining=amount,
                 payment_method=method, document_ref=form.cleaned_data["document_ref"].strip(),
