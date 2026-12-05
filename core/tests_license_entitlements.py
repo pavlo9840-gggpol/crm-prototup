@@ -234,6 +234,32 @@ class LocalLicenseEnforcementTests(TestCase):
         self.assertEqual(LicenseWorkstationSession.objects.count(), 1)
 
 
+    def test_start_plan_blocks_all_marketplace_and_social_channel_routes(self):
+        client = Client()
+        client.force_login(self.user)
+        paths = (
+            ("/integrations/prom/", "Інтеграція Prom.ua"),
+            ("/integrations/olx/", "Інтеграція OLX"),
+            ("/integrations/meta/", "Продажі через Instagram та Facebook"),
+        )
+        for path, label in paths:
+            with self.subTest(path=path):
+                response = client.get(path)
+                self.assertEqual(response.status_code, 403)
+                self.assertContains(response, label, status_code=403)
+
+    def test_pro_plan_passes_entitlement_guard_for_marketplace_and_social_routes(self):
+        self.activate("pro", max_users=5, max_workstations=3)
+        client = Client()
+        client.force_login(self.user)
+        for path in ("/integrations/prom/", "/integrations/olx/", "/integrations/meta/"):
+            with self.subTest(path=path):
+                # The routes are intentionally not implemented yet; 404 proves
+                # the Pro entitlement guard did not reject the request with 403.
+                response = client.get(path)
+                self.assertEqual(response.status_code, 404)
+
+
 class MarketplaceEntitlementMatrixTests(TestCase):
     def test_marketplace_channels_are_pro_features_and_have_server_route_guards(self):
         expected = {
