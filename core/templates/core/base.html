@@ -126,6 +126,13 @@ input:focus,select:focus,textarea:focus{background:#fafbfb}
 .kpi .card:before{background:#8ca5b4}
 .tag{background:#e3e8eb;color:#344550}
 @media(prefers-reduced-motion:reduce){.gb,.sidebar,.gh i{transition:none!important}}
+
+/* Dashboard cards have their own component styles; keep them on the same low-glare palette. */
+main .dash-kpi,main .dash-panel,main .dash-shortcuts a{background:#f1f3f4!important;border-color:#d9dfe3}
+main .dash-kpi.attention{background:#f3f0e9!important}
+main .dash-workflow{background:#edf1f2;border-color:#dce2e5}
+main .dash-workflow:hover{background:#e6ecef;border-color:#cbd7dd}
+main .dash-panel-head a,main .dash-kpi a{color:#536f80}
 </style></head><body class="{% block bodyclass %}{% endblock %}">
 {% if user.is_authenticated %}<div class="top">{% if can_manage_company %}<button type="button" class="burger" id="burger" aria-label="Меню">☰</button>{% endif %}<b class="brand-lockup"><span class="brand-mark">K</span><span>Kramo</span><small>{{ company_name|default:"Магазин" }}</small></b>
 {% if not can_manage_company %}<div class="nav">{% for label, name in cashier_nav %}{% url name as href %}<a href="{{ href }}" class="{% if cur_url == name %}on{% endif %}">{{ label }}</a>{% endfor %}</div>{% endif %}
