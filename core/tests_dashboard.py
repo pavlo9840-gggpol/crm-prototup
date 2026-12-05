@@ -30,7 +30,7 @@ class UnifiedNavigationTests(TestCase):
         self.assertEqual(
             [group for group, _items in STAFF_NAV],
             ["Огляд", "Продажі та замовлення", "Товари та склад",
-             "Постачання та ціни", "Фінанси та звіти", "Налаштування"],
+             "Постачальники та ціни", "Фінанси та звіти", "Налаштування"],
         )
         routes = {route for _group, items in STAFF_NAV for _label, route in items}
         self.assertTrue({"orders", "purchase_list", "customer_list", "report_daily",
