@@ -539,6 +539,36 @@ class AdvanceLedgerTests(TestCase):
         self.assertTrue(advance.is_void)
         self.assertEqual(shift.drawer, {})
 
+    def test_cash_customer_advance_void_is_blocked_when_drawer_cannot_cover_refund(self):
+        from core.models import AccountAdvance
+
+        shift = Shift.objects.create(company=self.company, cashier=self.owner, drawer={})
+        response = self.client.post(reverse("advance_new", args=["customer", self.customer.pk]), {
+            "amount": "250.00", "payment_method": "cash", "document_ref": "CASH-ADV-2",
+        })
+        self.assertEqual(response.status_code, 302)
+        advance = AccountAdvance.objects.get(customer=self.customer)
+        self.assertEqual(advance.remaining, Decimal("250.00"))
+
+        shift.refresh_from_db()
+        shift.drawer = {}
+        shift.save(update_fields=["drawer"])
+        response = self.client.post(reverse("advance_void", args=[advance.pk]), {
+            "reason": "Спроба повернення без готівки",
+        })
+        self.assertEqual(response.status_code, 302)
+        advance.refresh_from_db()
+        self.assertFalse(advance.is_void)
+        self.assertEqual(advance.remaining, Decimal("250.00"))
+        self.assertEqual(
+            CashOperation.objects.filter(detail__source="advance_reversal", detail__advance_id=advance.pk).count(),
+            0,
+        )
+        self.assertEqual(
+            CashOperation.objects.filter(detail__source="advance", detail__advance_id=advance.pk).count(),
+            1,
+        )
+
     def test_cash_supplier_advance_debits_drawer_and_void_posts_reversal(self):
         from core.models import AccountAdvance
 
