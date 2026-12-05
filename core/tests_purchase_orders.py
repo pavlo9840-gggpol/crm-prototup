@@ -7,7 +7,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from core.models import Product, Purchase, PurchaseItem, PurchaseOrder, PurchaseOrderItem, Supplier, SupplierClaim, SupplierItem, SupplierPriceChange, SupplierReturn, SupplierReplacementReceipt, StockMovement, StockBatch
+from core.models import BankAccount, BankTransaction, Product, Purchase, PurchaseItem, PurchaseOrder, PurchaseOrderItem, Supplier, SupplierClaim, SupplierCompensation, SupplierItem, SupplierPriceChange, SupplierReturn, SupplierReplacementReceipt, StockMovement, StockBatch
 from core.tests_tenant_helpers import create_test_company
 
 
@@ -483,6 +483,80 @@ class SupplierPurchaseOrderTests(TestCase):
         self.assertFalse(SupplierReturn.objects.filter(purchase_item=item).exists())
         self.product.refresh_from_db()
         self.assertEqual(self.product.current_stock, Decimal("5"))
+
+    def test_purchase_receipt_supplier_return_and_mixed_compensation_keep_ledgers_consistent(self):
+        order, order_item = self.create_order(quantity="2")
+        receive = self.client.post(
+            reverse("purchase_order_receive", args=[order.pk, order_item.pk]),
+            {"quantity": "2", "actual_cost": "9.25"},
+        )
+        self.assertRedirects(receive, reverse("purchase_order_detail", args=[order.pk]))
+
+        purchase_item = PurchaseItem.objects.get(order_item=order_item)
+        purchase = purchase_item.purchase
+        self.assertEqual(purchase.total, Decimal("18.50"))
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.current_stock, Decimal("2"))
+
+        returned_response = self.client.post(
+            reverse("supplier_return_create", args=[purchase.pk, purchase_item.pk]),
+            {
+                "quantity": "2",
+                "reason": "Повернення всієї пошкодженої партії",
+                "compensation_type": "credit",
+            },
+        )
+        self.assertRedirects(returned_response, reverse("purchase_detail", args=[purchase.pk]))
+        returned = SupplierReturn.objects.get(purchase_item=purchase_item)
+        self.assertEqual(returned.total, Decimal("18.50"))
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.current_stock, Decimal("0"))
+        movement = StockMovement.objects.get(doc_ref=returned.number)
+        self.assertEqual(movement.quantity_change, Decimal("-2"))
+
+        credit_response = self.client.post(
+            reverse("supplier_return_compensate", args=[returned.pk]),
+            {"kind": "credit", "amount": "10.00", "note": "Часткова кредит-нота"},
+        )
+        self.assertRedirects(credit_response, reverse("purchase_detail", args=[purchase.pk]))
+
+        account = BankAccount.objects.create(
+            company=self.company,
+            bank_name="Supplier return bank",
+            iban="UA123456789012345678901234567",
+        )
+        bank_response = self.client.post(
+            reverse("supplier_return_compensate", args=[returned.pk]),
+            {
+                "kind": "bank",
+                "amount": "8.50",
+                "bank_account": str(account.pk),
+                "note": "Повернення залишку на рахунок",
+            },
+        )
+        self.assertRedirects(bank_response, reverse("purchase_detail", args=[purchase.pk]))
+
+        entries = SupplierCompensation.objects.filter(
+            company=self.company, supplier_return=returned, is_void=False,
+        )
+        self.assertEqual(entries.count(), 2)
+        self.assertEqual(
+            sum(entries.values_list("amount", flat=True), Decimal("0.00")),
+            Decimal("18.50"),
+        )
+        bank_entry = entries.get(kind=SupplierCompensation.BANK)
+        bank_transaction = BankTransaction.objects.get(pk=bank_entry.bank_transaction_id)
+        self.assertEqual(bank_transaction.account, account)
+        self.assertEqual(bank_transaction.direction, BankTransaction.INCOME)
+        self.assertEqual(bank_transaction.amount, Decimal("8.50"))
+
+        detail = self.client.get(reverse("purchase_detail", args=[purchase.pk]))
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.context["settlement_compensated"], Decimal("18.50"))
+        self.assertEqual(detail.context["settlement_balance"], Decimal("0.00"))
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.current_stock, Decimal("0"))
+
 
     def test_foreign_company_order_is_not_visible(self):
         other_owner = get_user_model().objects.create_superuser(
