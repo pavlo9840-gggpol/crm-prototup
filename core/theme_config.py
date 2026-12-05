@@ -8,6 +8,24 @@ PRESETS = {
 "mint":{"label":"М'ятний","description":"М'які зеленуваті відтінки для спокійного інтерфейсу.","colors":{"bg":"#eaf3ef","card":"#f2f8f5","ink":"#20372f","mute":"#62776d","line":"#d1e2d8","primary":"#287b62","side":"#deeee5"}},
 }
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
+
+def _luminance(color):
+    channels = [int(color[index:index + 2], 16) / 255 for index in (1, 3, 5)]
+    linear = [value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4 for value in channels]
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+
+
+def _contrast(first, second):
+    light, dark = sorted((_luminance(first), _luminance(second)), reverse=True)
+    return (light + 0.05) / (dark + 0.05)
+
+
+def _ensure_text_contrast(foreground, backgrounds, minimum, candidates):
+    if min(_contrast(foreground, background) for background in backgrounds) >= minimum:
+        return foreground
+    return max(candidates, key=lambda candidate: min(_contrast(candidate, bg) for bg in backgrounds))
+
+
 def normalize_palette(value, fallback=None):
     fallback = fallback or DEFAULT_PALETTE
     value = value if isinstance(value, dict) else {}
@@ -15,6 +33,9 @@ def normalize_palette(value, fallback=None):
     for key, default in DEFAULT_PALETTE.items():
         candidate = value.get(key, fallback.get(key, default))
         result[key] = candidate.lower() if isinstance(candidate, str) and HEX_RE.fullmatch(candidate) else fallback.get(key, default)
+    text_surfaces = [result["bg"], result["card"], result["side"]]
+    result["ink"] = _ensure_text_contrast(result["ink"], text_surfaces, 4.5, ["#111827", "#f9fafb"])
+    result["mute"] = _ensure_text_contrast(result["mute"], [result["bg"], result["card"]], 3.0, ["#475569", "#64748b", "#94a3b8", "#cbd5e1"])
     return result
 def normalize_theme_config(config):
     config = config if isinstance(config, dict) else {}
@@ -26,6 +47,6 @@ def normalize_theme_config(config):
     return {"preset":preset,"palette":palette}
 def theme_css_for_config(config):
     p = normalize_theme_config(config)["palette"]
-    variables = {"--bg":p["bg"],"--card":p["card"],"--ink":p["ink"],"--mute":p["mute"],"--line":p["line"],"--pri":p["primary"],"--pri2":p["primary"],"--side":p["side"],"--pri-soft":f'color-mix(in srgb,{p["primary"]} 13%,{p["card"]})',"--ring":f'0 0 0 3px color-mix(in srgb,{p["primary"]} 24%,transparent)'}
+    variables = {"--bg":p["bg"],"--card":p["card"],"--ink":p["ink"],"--mute":p["mute"],"--line":p["line"],"--pri":p["primary"],"--pri2":p["primary"],"--side":p["side"],"--pri-text":("#111827" if _contrast("#111827", p["primary"]) >= _contrast("#ffffff", p["primary"]) else "#ffffff"),"--pri-soft":f'color-mix(in srgb,{p["primary"]} 13%,{p["card"]})',"--ring":f'0 0 0 3px color-mix(in srgb,{p["primary"]} 24%,transparent)'}
     css = ":root{" + ";".join(f"{k}:{v}" for k,v in variables.items()) + "}"
-    return css + ("body{background:var(--bg)!important;color:var(--ink)!important}.top{background:var(--side)!important;color:var(--ink)!important;box-shadow:none;border-bottom:1px solid var(--line)}.top a,.top button{color:var(--ink)}.top .who{color:var(--mute)}.top .who i{background:var(--pri);color:#fff}.sidebar{background:var(--side)!important;border-color:var(--line)}.sidebar a,.sidebar a.solo,.gh{color:var(--ink)}.gb a{color:var(--mute)}.grp.act>.gh{color:var(--pri)}.sidebar a.on,.sidebar a.solo.on{background:var(--pri);color:#fff}.gh:hover,.sidebar a:hover{background:var(--pri-soft)}.card,table,form.filter,main .dash-kpi,main .dash-panel,main .dash-shortcuts a{background:var(--card)!important;border-color:var(--line)}th{background:var(--pri-soft);color:var(--mute)}td,th{border-bottom-color:var(--line)}table tr:hover td{background:var(--pri-soft)}input,select,textarea{background:var(--card);color:var(--ink);border-color:var(--line)}.btn.gray{background:var(--pri-soft);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}.msg{background:var(--pri-soft);color:var(--ink)}main .dash-workflow{background:var(--pri-soft);border-color:var(--line)}main .dash-workflow:hover{background:color-mix(in srgb,var(--pri) 18%,var(--card));border-color:var(--line)}main .dash-panel-head a,main .dash-kpi a{color:var(--pri)}")
+    return css + ("body{background:var(--bg)!important;color:var(--ink)!important}.top{background:var(--side)!important;color:var(--ink)!important;box-shadow:none;border-bottom:1px solid var(--line)}.top a,.top button{color:var(--ink)}.top .who{color:var(--mute)}.top .who i{background:var(--pri);color:var(--pri-text)}.sidebar{background:var(--side)!important;border-color:var(--line)}.sidebar a,.sidebar a.solo,.gh{color:var(--ink)}.gb a{color:var(--mute)}.grp.act>.gh{color:var(--pri)}.sidebar a.on,.sidebar a.solo.on{background:var(--pri);color:var(--pri-text)}.btn{color:var(--pri-text)}.gh:hover,.sidebar a:hover{background:var(--pri-soft)}.card,table,form.filter,main .dash-kpi,main .dash-panel,main .dash-shortcuts a{background:var(--card)!important;border-color:var(--line)}th{background:var(--pri-soft);color:var(--mute)}td,th{border-bottom-color:var(--line)}table tr:hover td{background:var(--pri-soft)}input,select,textarea{background:var(--card);color:var(--ink);border-color:var(--line)}.btn.gray{background:var(--pri-soft);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}.msg{background:var(--pri-soft);color:var(--ink)}main .dash-workflow{background:var(--pri-soft);border-color:var(--line)}main .dash-workflow:hover{background:color-mix(in srgb,var(--pri) 18%,var(--card));border-color:var(--line)}main .dash-panel-head a,main .dash-kpi a{color:var(--pri)}")
