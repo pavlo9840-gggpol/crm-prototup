@@ -38,7 +38,8 @@ class UniversalStoreProfileTests(TestCase):
         request.active_license = None
         nav = layout(request)
         group_titles = [group["title"] for group in nav["nav_groups"]]
-        \n        automotive_routes = {item["name"] for group in nav["nav_groups"] for item in group["items"]}\n        self.assertTrue({"car_parts", "catalogue_home", "crossrefs", "parts_import"}.isdisjoint(automotive_routes))
+        automotive_routes = {item["name"] for group in nav["nav_groups"] for item in group["items"]}
+        self.assertTrue({"car_parts", "catalogue_home", "crossrefs", "parts_import"}.isdisjoint(automotive_routes))
 
     def test_automotive_navigation_remains_for_auto_parts_profile(self):
         User = get_user_model()
