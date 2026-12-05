@@ -98,6 +98,8 @@ class UnifiedNavigationTests(TestCase):
             "main .product-row", "main .product-photo", "main form.filter",
             "main .theme-choice", "main .color-field", "main .preview-card",
             "main .mbox", "main .tabs button", "main .msg.warning",
+            "main fieldset.card", "main pre", "main .ovd", "main .soon",
+            "main tr.low td", "main tr.out td",
         ):
             with self.subTest(selector=selector):
                 self.assertIn(selector, css)
