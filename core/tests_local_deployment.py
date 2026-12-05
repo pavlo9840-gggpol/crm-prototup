@@ -1192,6 +1192,6 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         service = (ROOT / "deploy" / "windows" / "service.xml").read_text(encoding="utf-8")
         installer = (ROOT / "deploy" / "windows" / "uninstall.ps1").read_text(encoding="utf-8")
         self.assertIn("--listen=127.0.0.1:8000", service)
-        self.assertIn("%ProgramData%\\Kramo\\data", service)
+        self.assertIn("__DATA_DIR__", service)
         self.assertIn("if($RemoveBusinessData)", installer)
         self.assertIn("Business data is preserved", installer)
