@@ -1,2 +1,27 @@
-{% extends "core/base.html" %}{% block content %}<h2>Клієнти</h2><form class="filter"><input name="q" value="{{ q }}" placeholder="Ім'я / телефон"><button class="btn">Знайти</button> <a class="btn green" href="{% url 'customer_new' %}">+ Клієнт</a></form>
-<table><tr><th>Ім'я<th>Телефон<th class="n">Сума покупок<th>Остання покупка</tr>{% for c in customers %}<tr><td><a href="{% url 'customer_detail' c.pk %}">{{ c.name }}</a><td>{{ c.phone }}<td class="n">{{ c.total_spent }} ₴<td>{{ c.last|date:"d.m.Y"|default:"—" }}</tr>{% endfor %}</table>{% endblock %}
+{% extends "core/base.html" %}
+{% block title %}Клієнти · {{ company_name|default:"Kramo" }}{% endblock %}
+{% block content %}
+<header class="page-intro">
+  <div><h2>Клієнти</h2><p>Контакти покупців, історія покупок та взаєморозрахунки</p></div>
+  <div class="page-actions"><a class="btn green" href="{% url 'customer_new' %}">＋ Додати клієнта</a></div>
+</header>
+<form class="filter" role="search">
+  <label style="flex:1;min-width:220px">Пошук клієнта
+    <input name="q" value="{{ q }}" placeholder="Ім’я або номер телефону" aria-label="Ім’я або номер телефону">
+  </label>
+  <button class="btn" type="submit">Знайти</button>
+  {% if q %}<a class="btn gray" href="{% url 'customer_list' %}">Скинути</a>{% endif %}
+</form>
+<div class="table-wrap">
+<table>
+  <thead><tr><th>Клієнт</th><th>Телефон</th><th class="n">Сума покупок</th><th>Остання покупка</th></tr></thead>
+  <tbody>
+  {% for c in customers %}
+    <tr><td><strong><a href="{% url 'customer_detail' c.pk %}">{{ c.name }}</a></strong><div class="muted" style="font-size:12px;margin-top:3px"><a href="{% url 'customer_account' c.pk %}">Відкрити рахунок →</a></div></td><td>{{ c.phone|default:"—" }}</td><td class="n">{{ c.total_spent|floatformat:2 }} ₴</td><td>{{ c.last|date:"d.m.Y"|default:"—" }}</td></tr>
+  {% empty %}
+    <tr><td colspan="4" style="padding:28px;text-align:center"><strong>Клієнтів не знайдено</strong><div class="muted" style="margin-top:5px">Змініть пошуковий запит або додайте першого клієнта.</div></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

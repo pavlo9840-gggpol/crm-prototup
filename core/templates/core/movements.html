@@ -1,6 +1,25 @@
-{% extends "core/base.html" %}{% block content %}<h2>Потік запасів</h2>
-<form class="filter"><select name="product"><option value="">Усі товари</option>{% for p in products %}<option value="{{ p.pk }}">{{ p.name }}</option>{% endfor %}</select>
-<select name="type"><option value="">Усі типи</option>{% for k,v in types %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
-<input type="date" name="from" value="{{ request.GET.from }}"><input type="date" name="to" value="{{ request.GET.to }}"><button class="btn">Фільтр</button> <a class="btn" target="_blank" href="{% url 'print_movement_report' %}?{{ request.GET.urlencode }}">🖨 Друк звіту</a> <a class="btn gray" href="{% url 'designer_select' %}?type=movement_report">Шаблони звіту</a></form>
-<table><tr><th>Час<th>Товар<th>Тип<th class="n">Зміна<th class="n">Залишок після<th>Документ<th>Оператор<th>Примітка</tr>
-{% for m in moves %}<tr><td>{{ m.created_at|date:"d.m.Y H:i" }}<td>{{ m.product.name }}<td>{{ m.get_movement_type_display }}<td class="n">{{ m.quantity_change|floatformat:"-3" }}<td class="n">{{ m.balance_after|floatformat:"-3" }}<td>{{ m.doc_ref }}<td>{{ m.user|default:"" }}<td>{{ m.note }}</tr>{% endfor %}</table>{% endblock %}
+{% extends "core/base.html" %}
+{% block title %}Рух товару · {{ company_name|default:"Kramo" }}{% endblock %}
+{% block content %}
+<header class="page-intro">
+  <div><h2>Рух товару</h2><p>Історія надходжень, продажів, повернень та коригувань залишків</p></div>
+  <div class="page-actions"><a class="btn gray" href="{% url 'inventory_movements' %}?{{ request.GET.urlencode }}&export=csv">↓ Експорт CSV</a><a class="btn" target="_blank" href="{% url 'print_movement_report' %}?{{ request.GET.urlencode }}">Друк звіту</a></div>
+</header>
+<p class="muted">Знайдено записів: <strong>{{ movement_count }}</strong>{% if movement_count > 300 %}. Показано перші 300 — звузьте фільтр для точного пошуку.{% endif %}</p>
+<form class="filter">
+  <label style="flex:1;min-width:220px">Пошук<input name="q" value="{{ q }}" placeholder="Товар, артикул, документ, оператор або примітка"></label>
+  <label>Товар<select name="product"><option value="">Усі товари</option>{% for p in products %}<option value="{{ p.pk }}"{% if selected_product == p.pk|stringformat:"s" %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label>
+  <label>Тип руху<select name="type"><option value="">Усі типи</option>{% for k,v in types %}<option value="{{ k }}"{% if selected_type == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+  <label>Від<input type="date" name="from" value="{{ date_from }}"></label><label>До<input type="date" name="to" value="{{ date_to }}"></label>
+  <button class="btn">Фільтрувати</button><a class="btn gray" href="{% url 'inventory_movements' %}">Скинути</a>
+</form>
+<div class="page-grid" style="margin:14px 0">
+  <div class="page-panel"><div class="muted">Надходження</div><h3 style="font-size:24px;margin:5px 0 0">{{ incoming_total|floatformat:"-3" }}</h3></div>
+  <div class="page-panel"><div class="muted">Вибуття</div><h3 style="font-size:24px;margin:5px 0 0">{{ outgoing_total|floatformat:"-3" }}</h3></div>
+  <div class="page-panel"><div class="muted">Чистий рух</div><h3 style="font-size:24px;margin:5px 0 0">{{ net_total|floatformat:"-3" }}</h3></div>
+</div>
+<div class="table-wrap"><table>
+<thead><tr><th>Час</th><th>Товар</th><th>Тип</th><th class="n">Зміна</th><th class="n">Залишок після</th><th>Документ</th><th>Оператор</th><th>Примітка</th></tr></thead>
+<tbody>{% for m in moves %}<tr><td>{{ m.created_at|date:"d.m.Y H:i" }}</td><td><strong>{{ m.product.name }}</strong></td><td>{{ m.get_movement_type_display }}</td><td class="n">{{ m.quantity_change|floatformat:"-3" }}</td><td class="n">{{ m.balance_after|floatformat:"-3" }}</td><td>{{ m.doc_ref|default:"—" }}</td><td>{{ m.user|default:"—" }}</td><td>{{ m.note|default:"—" }}</td></tr>{% empty %}<tr><td colspan="8" style="padding:28px;text-align:center"><strong>Рухів за цими умовами не знайдено</strong><div class="muted">Спробуйте змінити фільтри або період.</div></td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}
