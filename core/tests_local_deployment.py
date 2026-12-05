@@ -1180,7 +1180,7 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         build = (deploy / "build.ps1").read_text(encoding="utf-8")
         service = (deploy / "service.xml").read_text(encoding="utf-8")
         installer = (deploy / "install.ps1").read_text(encoding="utf-8")
-        self.assertIn("python-embed-amd64.zip", build)
+        self.assertIn("python-embed.zip", build)
         self.assertIn("python312._pth", build)
         self.assertIn("pip install", build)
         self.assertIn("127.0.0.1:8000", service)
