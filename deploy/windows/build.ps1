@@ -21,7 +21,7 @@ $Pth=Join-Path $Runtime 'python312._pth'; if(-not(Test-Path $Pth)){throw 'Embedd
 @('python312.zip','.','Lib\site-packages','..\app','import site') | Set-Content -Path $Pth -Encoding ASCII
 $Exclude=@('.git','.github','venv','.venv','__pycache__','staticfiles','media','backups','deploy')
 Get-ChildItem -Force $RepoRoot | Where-Object {$_.Name -notin $Exclude} | ForEach-Object {Copy-Item -Path $_.FullName -Destination $App -Recurse -Force}
-Copy-Item (Join-Path $RepoRoot 'deploy\windows\service.xml') $Stage
+Copy-Item (Join-Path $RepoRoot 'deploy\windows\service.xml') (Join-Path $Stage 'KramoService.xml')
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\install.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\uninstall.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\Kramo.iss') $Tools
