@@ -21,7 +21,7 @@ if(-not(Test-Path $ServiceTemplate)){throw 'WinSW service configuration is missi
 New-Item -ItemType Directory -Force -Path $ServiceHome | Out-Null
 Copy-Item -LiteralPath (Join-Path $Root 'KramoService.exe') -Destination $ServiceExe -Force
 $ServiceXml=Get-Content -Raw -Path $ServiceTemplate
-$ServiceXml=$ServiceXml.Replace('__DJANGO_SECRET_KEY__',$Secret).Replace('__PYTHON_EXE__',$Python).Replace('__APP_DIR__',$App)
+$ServiceXml=$ServiceXml.Replace('__DJANGO_SECRET_KEY__',$Secret).Replace('__PYTHON_EXE__',$Python).Replace('__APP_DIR__',$App).Replace('__DATA_DIR__',(Join-Path $Data 'data')).Replace('__BACKUP_DIR__',(Join-Path $Data 'backups')).Replace('__LOG_DIR__',(Join-Path $Data 'logs'))
 Set-Content -Path (Join-Path $ServiceHome 'KramoService.xml') -Value $ServiceXml -Encoding UTF8
 $Acl=Get-Acl $Data; $Acl.SetAccessRuleProtection($true,$false)
 $SystemRule=New-Object System.Security.AccessControl.FileSystemAccessRule('SYSTEM','FullControl','ContainerInherit,ObjectInherit','None','Allow')
