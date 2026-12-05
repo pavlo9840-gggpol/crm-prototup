@@ -1,4 +1,5 @@
 from .models import CompanySettings
+from .theme_config import theme_css_for_config
 from .business_profiles import navigation_items_for_profile
 
 # Шість робочих розділів замість розростання меню: пов'язані процеси згруповані разом.
@@ -164,6 +165,7 @@ def layout(request):
         "can_manage_company": can_manage_company,
         "cur_url": cur,
         "company_name": CompanySettings.get(active_company).name if active_company else "",
+        "theme_css": theme_css_for_config(CompanySettings.get(active_company).theme_config if active_company else {}),
         "rates_chip": chip,
         "installation_conflict": bool(getattr(request, "company_conflict", False)),
         "active_license_plan": active_license["plan"].upper() if active_license else "",
