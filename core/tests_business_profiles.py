@@ -9,6 +9,7 @@ from core.business_profiles import (
     dashboard_profile_config,
     navigation_items_for_profile,
     profile_allows_path,
+    profile_allows_channel_integrations,
     required_profile_for_path,
 )
 from core.tenant_context import BusinessProfileMiddleware
@@ -112,5 +113,30 @@ class BusinessProfileMiddlewareTests(SimpleTestCase):
         request = self.factory.get("/products/")
         request.company = SimpleNamespace(business_type="electronics")
         request.user = AnonymousUser()
+        response = BusinessProfileMiddleware(lambda _request: HttpResponse("ok"))(request)
+        self.assertEqual(response.status_code, 200)
+
+
+class ChannelIntegrationProfileTests(SimpleTestCase):
+    def test_channel_integrations_are_allowed_for_all_profiles_except_grocery(self):
+        for profile in ("general_retail", "auto_parts", "electronics", "online_store"):
+            with self.subTest(profile=profile):
+                self.assertTrue(profile_allows_channel_integrations(profile))
+        self.assertFalse(profile_allows_channel_integrations("grocery"))
+
+    def test_grocery_profile_cannot_open_marketplace_or_social_routes(self):
+        for path in ("/integrations/prom/", "/integrations/olx/", "/integrations/meta/"):
+            request = RequestFactory().get(path)
+            request.company = SimpleNamespace(
+                business_type="grocery",
+                get_business_type_display=lambda: "Продуктовий магазин",
+            )
+            response = BusinessProfileMiddleware(lambda _request: HttpResponse("ok"))(request)
+            self.assertEqual(response.status_code, 403)
+            self.assertContains = None
+
+    def test_non_grocery_profile_can_open_channel_routes(self):
+        request = RequestFactory().get("/integrations/prom/")
+        request.company = SimpleNamespace(business_type="online_store")
         response = BusinessProfileMiddleware(lambda _request: HttpResponse("ok"))(request)
         self.assertEqual(response.status_code, 200)
