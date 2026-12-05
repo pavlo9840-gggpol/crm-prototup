@@ -5,7 +5,7 @@ PRESETS = {
 "dark":{"label":"Темний","description":"Темна робоча поверхня для тривалої роботи та слабкого освітлення.","colors":{"bg":"#1c232b","card":"#252e38","ink":"#e6edf3","mute":"#aab7c4","line":"#3a4652","primary":"#70a9cf","side":"#202a34"}},
 "grey":{"label":"Сірий","description":"Нейтральна приглушена тема без різкого білого фону.","colors":DEFAULT_PALETTE.copy()},
 "white":{"label":"Білий","description":"Класична світла тема з чистими поверхнями.","colors":{"bg":"#f7f8fa","card":"#ffffff","ink":"#1f2937","mute":"#667085","line":"#e5e7eb","primary":"#3157d5","side":"#f0f2f5"}},
-"mint":{"label":"М'ятний","description":"М'які зеленуваті відтінки для спокійного інтерфейсу.","colors":{"bg":"#eaf3ef","card":"#f2f8f5","ink":"#20372f","mute":"#62776d","line":"#d1e2d8","primary":"#287b62","side":"#deeee5"}},
+"mint":{"label":"М’ятний","description":"М’які зеленуваті відтінки для спокійного інтерфейсу.","colors":{"bg":"#eaf3ef","card":"#f2f8f5","ink":"#20372f","mute":"#62776d","line":"#d1e2d8","primary":"#287b62","side":"#deeee5"}},
 }
 HEX_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
