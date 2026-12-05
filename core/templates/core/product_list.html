@@ -27,6 +27,7 @@
 <div class="product-results">
 {% for p in products %}
 <article class="product-row condition-{{ p.condition }}">
+<div class="product-select"><input type="checkbox" name="ids" value="{{ p.pk }}" form="gp" aria-label="Позначити {{ p.name }} для друку"></div>
 <div>{% if p.photo %}<a href="{{ p.photo.url }}" target="_blank" rel="noopener"><img class="product-photo" src="{{ p.photo.url }}" alt="{{ p.name }}" loading="lazy"></a>{% elif p.photo_url %}<a href="{{ p.photo_url }}" target="_blank" rel="noopener"><img class="product-photo" src="{{ p.photo_url }}" alt="{{ p.name }}" loading="lazy" referrerpolicy="no-referrer"></a>{% else %}<div class="product-photo-empty">Немає фото</div>{% endif %}</div>
 <div><div class="product-name">{{ p.name }}</div><div class="product-meta"><b>{{ p.brand|default:"Без бренду" }}</b><span>Артикул: {{ p.sku }}</span><span>{{ p.category|default:"Без категорії" }}</span></div>
 <div style="margin-top:6px"><span class="condition-tag {{ p.condition }}">{{ p.get_condition_display }}</span>{% if p.has_defect %} <span class="condition-tag defect-tag">Дефект</span>{% endif %}{% if not p.is_active %} <span class="condition-tag">Неактивний</span>{% endif %}</div>
