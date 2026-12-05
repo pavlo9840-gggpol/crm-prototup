@@ -127,7 +127,7 @@ def layout(request):
                     if not NAV_FEATURES.get(name)
                     or feature_is_enabled(active_license, NAV_FEATURES[name])
                 ]
-            if title == "Керування" and not u.is_superuser:
+            if title == "Налаштування" and not u.is_superuser:
                 items = [(label, name) for label, name in items if name != "backup"]
             if not items:
                 continue
