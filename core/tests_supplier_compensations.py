@@ -454,16 +454,43 @@ class SupplierCompensationTests(TestCase):
         )
         self.assertEqual(application.amount, Decimal("80.00"))
 
+        # Incoming credit must reduce the target's remaining debt to zero;
+        # a second transfer of even one kopeck must be rejected.
+        over_target = self.client.post(
+            reverse("supplier_credit_apply", args=[target.pk]),
+            {"source_purchase": str(self.purchase.pk), "amount": "0.01"},
+        )
+        self.assertRedirects(over_target, reverse("purchase_detail", args=[target.pk]))
+        self.assertEqual(SupplierCreditApplication.objects.filter(
+            source_purchase=self.purchase, target_purchase=target, is_void=False
+        ).count(), 1)
+
+        # The first transfer consumes 80 UAH from the source credit. A second
+        # document can consume only the remaining 120 UAH, not the original 200.
+        target_two = Purchase.objects.create(
+            company=self.company, supplier=self.supplier, user=self.owner,
+            total=Decimal("100.00"),
+        )
+        transfer_two = self.client.post(
+            reverse("supplier_credit_apply", args=[target_two.pk]),
+            {"source_purchase": str(self.purchase.pk), "amount": "100.00"},
+        )
+        self.assertRedirects(transfer_two, reverse("purchase_detail", args=[target_two.pk]))
+        self.assertEqual(SupplierCreditApplication.objects.filter(
+            source_purchase=self.purchase, is_void=False
+        ).aggregate(total=Sum("amount"))["total"], Decimal("180.00"))
+
         from core.settlement_views import _balance_for
         self.assertEqual(_balance_for(self.purchase), Decimal("0.00"))
         self.assertEqual(_balance_for(target), Decimal("0.00"))
+        self.assertEqual(_balance_for(target_two), Decimal("0.00"))
         account_page = self.client.get(reverse("supplier_account", args=[self.supplier.pk]))
-        self.assertEqual(account_page.context["account_totals"]["supplier_credit"], Decimal("120.00"))
+        self.assertEqual(account_page.context["account_totals"]["supplier_credit"], Decimal("20.00"))
 
         balances_report = self.client.get(reverse("supplier_balances_report"))
         self.assertEqual(balances_report.status_code, 200)
         self.assertEqual(balances_report.context["totals"]["debt"], Decimal("0.00"))
-        self.assertEqual(balances_report.context["totals"]["credit"], Decimal("120.00"))
+        self.assertEqual(balances_report.context["totals"]["credit"], Decimal("20.00"))
 
         settlements = self.client.get(reverse("settlements_home"))
         self.assertEqual(settlements.status_code, 200)
