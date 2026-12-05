@@ -7,7 +7,7 @@ from unittest.mock import patch
 from django.urls import reverse
 
 from core.models import (Company, StaffMembership, Product, StockAdjustment, StockMovement,
-                         FinanceEntry, BankAccount, BankTransaction, SettlementPayment, Shipment, Supplier, PurchaseOrder, PurchaseOrderItem, Purchase, Sale, SupplierClaim, InventoryCount, InventoryCountItem, PurchaseItem, SupplierReturn)
+                         FinanceEntry, BankAccount, BankTransaction, SettlementPayment, Shipment, Supplier, PurchaseOrder, PurchaseOrderItem, Purchase, Sale, SupplierClaim, InventoryCount, InventoryCountItem, PurchaseItem, SupplierReturn, StockBatch, StockSerialUnit)
 
 
 class StaffAccessControlTests(TestCase):
@@ -530,3 +530,24 @@ class StaffAccessControlTests(TestCase):
         self.assertIn("OWN-STOCK-MOVEMENT-REF", csv_content)
         self.assertNotIn("FOREIGN-STOCK-MOVEMENT-SECRET", csv_content)
         self.assertNotIn("Foreign returned item", csv_content)
+
+        StockBatch.objects.create(
+            company=other_company, product=product, batch_number="FOREIGN-BATCH-SECRET",
+            received_quantity=Decimal("3.000"), remaining_quantity=Decimal("3.000"),
+            cost_price=Decimal("10.00"),
+        )
+        serial_product = Product.objects.create(
+            company=other_company, name="Foreign serial product", sku="FOREIGN-SERIAL-01",
+            tracking_mode="serial",
+        )
+        StockSerialUnit.objects.create(
+            company=other_company, product=serial_product, serial_number="FOREIGN-IMEI-SECRET",
+        )
+        batches = self.client.get(reverse("stock_batches"))
+        serials = self.client.get(reverse("stock_serials"))
+        self.assertEqual(batches.status_code, 200)
+        self.assertEqual(serials.status_code, 200)
+        self.assertNotContains(batches, "FOREIGN-BATCH-SECRET")
+        self.assertNotContains(batches, "Foreign returned item")
+        self.assertNotContains(serials, "FOREIGN-IMEI-SECRET")
+        self.assertNotContains(serials, "Foreign serial product")
