@@ -38,7 +38,7 @@ class UniversalStoreProfileTests(TestCase):
         request.active_license = None
         nav = layout(request)
         group_titles = [group["title"] for group in nav["nav_groups"]]
-        self.assertNotIn("Каталог автозапчастин", group_titles)
+        self.assertNotIn("Постачання та ціни", group_titles)
 
     def test_automotive_navigation_remains_for_auto_parts_profile(self):
         User = get_user_model()
@@ -53,7 +53,7 @@ class UniversalStoreProfileTests(TestCase):
         request.active_license = None
         nav = layout(request)
         group_titles = [group["title"] for group in nav["nav_groups"]]
-        self.assertIn("Каталог автозапчастин", group_titles)
+        self.assertIn("Постачання та ціни", group_titles)
 
     def test_owner_can_change_store_profile_without_losing_existing_products(self):
         User = get_user_model()
