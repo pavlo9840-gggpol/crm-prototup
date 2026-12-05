@@ -1,0 +1,25 @@
+[CmdletBinding()]
+$ErrorActionPreference='Stop'; Set-StrictMode -Version Latest
+$Root=Split-Path -Parent $MyInvocation.MyCommand.Path; $Data=Join-Path $env:ProgramData 'Kramo'
+$EnvFile=Join-Path $Data 'kramo.env'; $ServiceExe=Join-Path $Root 'KramoService.exe'; $Python=Join-Path $Root 'runtime\python.exe'; $App=Join-Path $Root 'app'; $ServiceName='KramoLocalCRM'
+$IsAdmin=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if(-not $IsAdmin){throw 'Run the installer as Administrator.'}
+if(-not(Test-Path $Python) -or -not(Test-Path $ServiceExe) -or -not(Test-Path (Join-Path $App 'manage.py'))){throw 'Installation payload is incomplete.'}
+New-Item -ItemType Directory -Force -Path $Data,(Join-Path $Data 'data'),(Join-Path $Data 'backups'),(Join-Path $Data 'logs') | Out-Null
+if(-not(Test-Path $EnvFile)){
+ $Secret=[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(64))
+ @("DJANGO_SECRET_KEY=$Secret","DJANGO_DEBUG=0","DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,[::1]","AUTOZAPAZ_DATA_DIR=$(Join-Path $Data 'data')","AUTOZAPAZ_BACKUP_DIR=$(Join-Path $Data 'backups')","AUTOZAPAZ_REQUIRE_LICENSE=1","AUTOZAPAZ_SECURE_COOKIES=0") | Set-Content -Path $EnvFile -Encoding ASCII
+}
+$Acl=Get-Acl $Data; $Acl.SetAccessRuleProtection($true,$false)
+$SystemRule=New-Object System.Security.AccessControl.FileSystemAccessRule('SYSTEM','FullControl','ContainerInherit,ObjectInherit','None','Allow')
+$AdminRule=New-Object System.Security.AccessControl.FileSystemAccessRule('Administrators','FullControl','ContainerInherit,ObjectInherit','None','Allow')
+$Acl.SetAccessRule($SystemRule); $Acl.SetAccessRule($AdminRule); Set-Acl -Path $Data -AclObject $Acl
+if(Get-Service -Name $ServiceName -ErrorAction SilentlyContinue){Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue;& $ServiceExe uninstall;if($LASTEXITCODE -ne 0){throw 'Could not remove previous service wrapper.'}}
+Push-Location $Root; try {
+ & $ServiceExe install; if($LASTEXITCODE -ne 0){throw 'Windows service registration failed.'}
+ & $Python (Join-Path $App 'manage.py') migrate --noinput; if($LASTEXITCODE -ne 0){throw 'Database migration failed.'}
+ Start-Service -Name $ServiceName; $Ready=$false
+ for($i=0;$i -lt 30;$i++){try{$Response=Invoke-WebRequest -Uri 'http://127.0.0.1:8000/login/' -UseBasicParsing -TimeoutSec 2;if($Response.StatusCode -ge 200 -and $Response.StatusCode -lt 500){$Ready=$true;break}}catch{Start-Sleep -Seconds 2}}
+ if(-not $Ready){throw 'Kramo service did not pass the local HTTP health check.'}
+} finally {Pop-Location}
+Write-Host 'Kramo installed. Open http://127.0.0.1:8000/ to complete first-run setup.'
