@@ -539,6 +539,35 @@ class AdvanceLedgerTests(TestCase):
         self.assertTrue(advance.is_void)
         self.assertEqual(shift.drawer, {})
 
+    def test_cash_supplier_advance_debits_drawer_and_void_posts_reversal(self):
+        from core.models import AccountAdvance
+
+        shift = Shift.objects.create(company=self.company, cashier=self.owner, drawer={"500": 1})
+        response = self.client.post(reverse("advance_new", args=["supplier", self.supplier.pk]), {
+            "amount": "200.00", "payment_method": "cash", "document_ref": "CASH-ADV-1",
+        })
+        self.assertEqual(response.status_code, 302)
+        advance = AccountAdvance.objects.get(supplier=self.supplier)
+        original = advance.cash_operation
+        self.assertEqual(original.kind, "out")
+        self.assertEqual(original.amount, Decimal("-200.00"))
+        self.assertEqual(original.detail["source"], "advance")
+        shift.refresh_from_db()
+        self.assertEqual(sum(int(k) * v for k, v in shift.drawer.items()), 30000)
+
+        response = self.client.post(reverse("advance_void", args=[advance.pk]), {
+            "reason": "Скасування авансу постачальнику",
+        })
+        self.assertEqual(response.status_code, 302)
+        advance.refresh_from_db()
+        shift.refresh_from_db()
+        self.assertTrue(advance.is_void)
+        self.assertEqual(advance.remaining, Decimal("0.00"))
+        self.assertEqual(sum(int(k) * v for k, v in shift.drawer.items()), 50000)
+        reversal = CashOperation.objects.get(detail__source="advance_reversal", detail__advance_id=advance.pk)
+        self.assertEqual(reversal.kind, "in")
+        self.assertEqual(reversal.amount, Decimal("200.00"))
+
     def test_advance_cannot_be_applied_to_another_customer_or_supplier(self):
         from core.models import AccountAdvance, Customer
         foreign_customer = Customer.objects.create(company=self.company, name="Інший", phone="0501112244")
