@@ -9,6 +9,7 @@ from django.contrib.auth import get_user_model
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
+from core.license_entitlements import PLAN_FEATURES, FEATURE_LABELS, feature_for_path
 from core.models import (
     Company,
     StaffMembership,
@@ -231,3 +232,18 @@ class LocalLicenseEnforcementTests(TestCase):
         response = second.get("/users/")
         self.assertNotEqual(response.status_code, 403)
         self.assertEqual(LicenseWorkstationSession.objects.count(), 1)
+
+
+class MarketplaceEntitlementMatrixTests(TestCase):
+    def test_marketplace_channels_are_pro_features_and_have_server_route_guards(self):
+        expected = {
+            "prom_integration": "/integrations/prom/",
+            "olx_integration": "/integrations/olx/",
+            "meta_commerce": "/integrations/meta/",
+        }
+        for feature, path in expected.items():
+            with self.subTest(feature=feature):
+                self.assertIn(feature, PLAN_FEATURES["pro"])
+                self.assertNotIn(feature, PLAN_FEATURES["start"])
+                self.assertEqual(feature_for_path(path), feature)
+                self.assertTrue(FEATURE_LABELS[feature])
