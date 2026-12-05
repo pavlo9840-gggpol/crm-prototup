@@ -1,7 +1,7 @@
 #define MyAppName "Kramo CRM"
 #define MyAppVersion "0.1.0"
 #define MyAppPublisher "Kramo"
-#define PayloadDir AddBackslash(SourcePath) + "..\build\Kramo"
+#define PayloadDir AddBackslash(SourcePath) + "build\Kramo"
 [Setup]
 AppId={{8F9D53B2-5E72-4F9A-9A17-2B1C9D4E8A71}
 AppName={#MyAppName}
