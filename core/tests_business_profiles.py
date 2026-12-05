@@ -131,12 +131,13 @@ class ChannelIntegrationProfileTests(SimpleTestCase):
                 business_type="grocery",
                 get_business_type_display=lambda: "Продуктовий магазин",
             )
+            request.user = AnonymousUser()
             response = BusinessProfileMiddleware(lambda _request: HttpResponse("ok"))(request)
             self.assertEqual(response.status_code, 403)
-            self.assertContains = None
 
     def test_non_grocery_profile_can_open_channel_routes(self):
         request = RequestFactory().get("/integrations/prom/")
         request.company = SimpleNamespace(business_type="online_store")
+        request.user = AnonymousUser()
         response = BusinessProfileMiddleware(lambda _request: HttpResponse("ok"))(request)
         self.assertEqual(response.status_code, 200)
