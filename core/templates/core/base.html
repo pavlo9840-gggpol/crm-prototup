@@ -133,7 +133,47 @@ main .dash-kpi.attention{background:var(--card)!important}
 main .dash-workflow{background:var(--pri-soft);border-color:var(--line)}
 main .dash-workflow:hover{background:color-mix(in srgb,var(--pri) 16%,var(--card));border-color:var(--line)}
 main .dash-panel-head a,main .dash-kpi a{color:var(--pri)}
-</style><style id="company-theme">{{ theme_css|safe }}</style></head><body class="{% block bodyclass %}{% endblock %}">
+</style><style id="company-theme">{{ theme_css|safe }}</style>
+<style id="kramo-workspace-polish">
+/* Shared finishing layer for legacy operational pages; colors follow the active company palette. */
+main{color:var(--ink)}
+main h2{color:var(--ink);font-weight:720;letter-spacing:-.035em}
+main h3{color:var(--ink);font-weight:680}
+main p{color:inherit}
+main .muted,main small,main .helptext{color:var(--mute)}
+main a:not(.btn){color:var(--pri)}
+main .card,main table,main form.filter,main fieldset.card{background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:var(--sh)}
+main form.filter{gap:10px;padding:13px 14px;align-items:end}
+main form.filter label{display:grid;gap:5px;color:var(--mute);font-size:12px;font-weight:650}
+main input:not([type=checkbox]):not([type=radio]),main select,main textarea{background:color-mix(in srgb,var(--card) 84%,var(--bg));color:var(--ink);border-color:var(--line);min-height:38px}
+main input::placeholder,main textarea::placeholder{color:var(--mute);opacity:.8}
+main input:focus,main select:focus,main textarea:focus{background:var(--card);border-color:var(--pri);box-shadow:var(--ring)}
+main th{background:color-mix(in srgb,var(--card) 70%,var(--bg));color:var(--mute);border-bottom-color:var(--line)}
+main td,main th{border-bottom-color:var(--line)}
+main table tr:hover td{background:color-mix(in srgb,var(--pri-soft) 38%,var(--card))}
+main .btn.gray{background:color-mix(in srgb,var(--card) 72%,var(--bg));color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+main .btn.gray:hover{background:var(--pri-soft);color:var(--ink)}
+main .kpi .card,main .cards .card{background:var(--card);color:var(--mute);border-color:var(--line)}
+main .kpi b,main .cards b{color:var(--ink)}
+main .tag{background:var(--pri-soft);color:var(--pri)}
+main .tag.ok{background:var(--ok-soft);color:var(--ok)}
+main .tag.warn{background:var(--warn-soft);color:var(--warn)}
+main .tag.bad{background:var(--bad-soft);color:var(--bad)}
+main fieldset{min-width:0;border-color:var(--line);border-radius:12px}
+main legend{padding:0 7px;color:var(--ink)}
+main hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+main pre{background:color-mix(in srgb,var(--card) 72%,var(--bg))!important;color:var(--ink);border:1px solid var(--line)}
+.page-intro{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin:0 0 18px}
+.page-intro p{margin:5px 0 0;color:var(--mute);font-size:13px}
+.page-actions{display:flex;gap:8px;flex-wrap:wrap}
+.page-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+.page-panel{padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--card);box-shadow:var(--sh)}
+.page-panel h3{margin:0 0 7px}
+.page-panel p{margin:0 0 14px;color:var(--mute);font-size:13px}
+.page-panel .page-actions{margin-top:14px}
+.table-wrap{max-width:100%;overflow-x:auto;border-radius:var(--r)}
+@media(max-width:700px){.page-intro{align-items:stretch;flex-direction:column}.page-actions .btn{flex:1;text-align:center}main form.filter{align-items:stretch}main form.filter>*{min-width:min(100%,150px)}}
+</style></head><body class="{% block bodyclass %}{% endblock %}">
 {% if user.is_authenticated %}<div class="top">{% if can_manage_company %}<button type="button" class="burger" id="burger" aria-label="Меню">☰</button>{% endif %}<b class="brand-lockup"><span class="brand-mark">K</span><span>Kramo</span><small>{{ company_name|default:"Магазин" }}</small></b>
 {% if not can_manage_company %}<div class="nav">{% for label, name in cashier_nav %}{% url name as href %}<a href="{{ href }}" class="{% if cur_url == name %}on{% endif %}">{{ label }}</a>{% endfor %}</div>{% endif %}
 <span class="sp"></span>{% if can_manage_company %}{% for r in rates_chip %}<a href="{% url 'rates' %}" class="rate" title="Курс НБУ / ваш курс. Натисніть, щоб змінити{% if r.stale %}. Курс застарів!{% endif %}" style="font-weight:600;{% if r.stale %}color:#ffd27a{% endif %}">{{ r.code }} {{ r.rate|floatformat:2 }}{% if r.stale %} ⚠{% endif %}</a>{% endfor %}{% endif %}<span class="who"><i>{{ user.username|slice:":1"|upper }}</i><span>{{ user.username }}</span></span>
