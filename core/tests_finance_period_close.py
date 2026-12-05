@@ -118,6 +118,26 @@ class FinancePeriodCloseTests(TestCase):
         self.assertEqual(metrics["sold_units"], "1.000")
         self.assertEqual(voided.is_void, True)
 
+    def test_closed_snapshot_is_not_recalculated_when_later_entries_are_added(self):
+        self._close()
+        close = FinancePeriodClose.objects.get(company=self.company)
+        original_snapshot = close.snapshot
+        original_checksum = close.checksum
+
+        later_entry = FinanceEntry.objects.create(
+            company=self.company, entry_type=FinanceEntry.INCOME,
+            category="Late adjustment", amount=Decimal("900.00"), created_by=self.user,
+        )
+        FinanceEntry.objects.filter(pk=later_entry.pk).update(
+            created_at=timezone.make_aware(datetime(2026, 11, 20, 12, 0))
+        )
+
+        close.refresh_from_db()
+        self.assertEqual(close.snapshot, original_snapshot)
+        self.assertEqual(close.checksum, original_checksum)
+        self.assertTrue(close.verify_checksum())
+        self.assertNotEqual(close.snapshot["metrics"]["other_income"], "900.00")
+
     def test_period_close_model_rejects_mutation_and_deletion(self):
         self._close()
         close = FinancePeriodClose.objects.get(company=self.company)
