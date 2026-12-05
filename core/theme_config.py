@@ -66,6 +66,42 @@ COMPONENT_OVERRIDES = """
 .dash-workflow .symbol{background:var(--pri-soft);color:var(--pri)}
 .dash-kpi strong,.dash-finance b,.dash-list-row b,.dash-critical-row b,.dash-move b{color:var(--ink)}
 .dash-kpi.attention{background:var(--card)}
+
+/* Shared theme coverage for the remaining operational pages and custom components. */
+main{color:var(--ink)}
+main h2,main h3,main h4{color:var(--ink)}
+main .muted,main .helptext,.product-meta,.supplier-empty{color:var(--mute)}
+main .card,main .table-wrap,main .grid>.card{background:var(--card);border-color:var(--line)}
+main form.filter,main .products-filter{background:var(--card)!important;border-color:var(--line)!important}
+main form.filter label,main .card form p>label{color:var(--ink)}
+main input::placeholder,main textarea::placeholder{color:var(--mute);opacity:.8}
+main input:disabled,main select:disabled,main textarea:disabled{background:var(--pri-soft);color:var(--mute)}
+main .product-row{background:var(--card)!important;color:var(--ink);border-color:var(--line)!important;box-shadow:var(--sh)}
+main .product-row.condition-used{background:color-mix(in srgb,#d97706 5%,var(--card))!important}
+main .product-row.condition-refurbished{background:color-mix(in srgb,#2563eb 4%,var(--card))!important}
+main .product-row.condition-incomplete{background:color-mix(in srgb,#dc2626 5%,var(--card))!important}
+main .product-name,main .product-price,main .product-stock{color:var(--ink)}
+main .product-photo,main .product-photo-empty{background:var(--card)!important;border-color:var(--line)!important}
+main .supplier-offer{border-color:var(--line)}
+main .condition-tag{border-color:var(--line)}
+main .theme-choice,main .color-field,main .theme-preview,main .preview-card{background:var(--card);color:var(--ink);border-color:var(--line)}
+main .theme-choice small,main .color-field small,main .preview-side{color:var(--mute)}
+main .preview-top,main .preview-side{background:var(--side);border-color:var(--line)}
+main .preview-action{background:var(--pri);color:var(--pri-text)}
+main .design-intro{color:var(--mute)}
+main .table-wrap{border-color:var(--line)}
+main .pos-heading p,main .pos-hint{color:var(--mute)}
+main .mbox{background:var(--card)!important;color:var(--ink);border-color:var(--line)}
+main .modal{color:var(--ink)}
+main .tabs button,main .den button,main .qb button{background:var(--card);color:var(--ink);border-color:var(--line)}
+main .tabs button.on,main #chips button.on{background:var(--pri);color:var(--pri-text);border-color:var(--pri)}
+main .btn.gray{background:var(--pri-soft);color:var(--ink);border-color:var(--line)}
+main .btn:not(.gray):not(.red):not(.green){background:var(--pri);color:var(--pri-text)}
+main .btn:not(.gray):not(.red):not(.green):hover{background:var(--pri2)}
+main .msg{background:var(--pri-soft);color:var(--ink);border-color:var(--line)}
+main .msg.error{background:var(--bad-soft);color:#8a2515;border-left-color:var(--bad)}
+main .msg.success{background:var(--ok-soft);color:#126b3b;border-left-color:var(--ok)}
+main .msg.warning{background:var(--warn-soft);color:#7a5200;border-left-color:var(--warn)}
 """.strip()
 
 
