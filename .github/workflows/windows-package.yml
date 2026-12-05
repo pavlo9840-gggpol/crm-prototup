@@ -1,0 +1,37 @@
+name: Windows package
+on:
+  push:
+    branches:
+      - feature/unified-autozapaz-workflows
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Stage bundled runtime
+        shell: pwsh
+        run: ./deploy/windows/build.ps1 -AppVersion '0.1.1'
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          $Compiler = "$env:ProgramFiles(x86)\Inno Setup 6\ISCC.exe"
+          & $Compiler ./deploy/windows/Kramo.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kramo-Windows-x64-build
+          path: deploy/windows/build/installer/*.exe
+          if-no-files-found: error
+          retention-days: 14
