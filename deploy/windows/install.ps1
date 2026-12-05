@@ -6,10 +6,21 @@ $IsAdmin=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdenti
 if(-not $IsAdmin){throw 'Run the installer as Administrator.'}
 if(-not(Test-Path $Python) -or -not(Test-Path $ServiceExe) -or -not(Test-Path (Join-Path $App 'manage.py'))){throw 'Installation payload is incomplete.'}
 New-Item -ItemType Directory -Force -Path $Data,(Join-Path $Data 'data'),(Join-Path $Data 'backups'),(Join-Path $Data 'logs') | Out-Null
+$Secret=''
 if(-not(Test-Path $EnvFile)){
  $Secret=[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(64))
  @("DJANGO_SECRET_KEY=$Secret","DJANGO_DEBUG=0","DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,[::1]","AUTOZAPAZ_DATA_DIR=$(Join-Path $Data 'data')","AUTOZAPAZ_BACKUP_DIR=$(Join-Path $Data 'backups')","AUTOZAPAZ_REQUIRE_LICENSE=1","AUTOZAPAZ_SECURE_COOKIES=0") | Set-Content -Path $EnvFile -Encoding ASCII
 }
+else {
+ $ExistingSecret=(Get-Content $EnvFile | Where-Object {$_ -match '^DJANGO_SECRET_KEY=' | Select-Object -First 1})
+ if(-not $ExistingSecret){throw 'Existing Kramo configuration has no DJANGO_SECRET_KEY.'}
+ $Secret=$ExistingSecret.Substring('DJANGO_SECRET_KEY='.Length)
+}
+$ServiceConfigPath=Join-Path $Root 'KramoService.xml'
+if(-not(Test-Path $ServiceConfigPath)){throw 'WinSW service configuration is missing.'}
+$ServiceXml=Get-Content -Raw -Path $ServiceConfigPath
+$ServiceXml=$ServiceXml.Replace('__DJANGO_SECRET_KEY__',$Secret)
+Set-Content -Path $ServiceConfigPath -Value $ServiceXml -Encoding UTF8
 $Acl=Get-Acl $Data; $Acl.SetAccessRuleProtection($true,$false)
 $SystemRule=New-Object System.Security.AccessControl.FileSystemAccessRule('SYSTEM','FullControl','ContainerInherit,ObjectInherit','None','Allow')
 $AdminRule=New-Object System.Security.AccessControl.FileSystemAccessRule('Administrators','FullControl','ContainerInherit,ObjectInherit','None','Allow')
