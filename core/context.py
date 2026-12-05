@@ -38,7 +38,7 @@ STAFF_NAV = [
     ("Налаштування", [
         ("Дизайнер бланків", "designer_home"), ("Профіль магазину", "business_profile"),
         ("Фірма та рахунки", "company_settings"), ("Користувачі", "user_list"),
-        ("Ліцензія", "activate_license"), ("Резервні копії", "backup"),
+        ("Ліцензія", "activate_license"), ("Резервні копії", "backup"), ("Дизайн", "design_settings"),
     ]),
 ]
 CASHIER_NAV = [
