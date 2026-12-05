@@ -208,6 +208,33 @@ class SupplierCompensationTests(TestCase):
         self.assertEqual(entry.reversal_cash_operation.kind, "out")
         self.assertEqual(entry.reversal_cash_operation.amount, Decimal("-50.00"))
 
+    def test_cash_compensation_void_is_blocked_when_drawer_cannot_cover_reversal(self):
+        shift = Shift.objects.create(
+            company=self.company, cashier=self.owner,
+            opening_cash=Decimal("0.00"), drawer={},
+        )
+        self.post_compensation({"kind": "cash", "amount": "50.00"})
+        entry = SupplierCompensation.objects.get(supplier_return=self.returned)
+        shift.refresh_from_db()
+        self.assertTrue(shift.drawer)
+
+        shift.drawer = {}
+        shift.save(update_fields=["drawer"])
+        response = self.client.post(
+            reverse("supplier_compensation_void", args=[entry.pk]),
+            {"reason": "Перевірка нестачі готівки"},
+        )
+        self.assertRedirects(response, reverse("purchase_detail", args=[self.purchase.pk]))
+
+        entry.refresh_from_db()
+        shift.refresh_from_db()
+        self.assertFalse(entry.is_void)
+        self.assertIsNone(entry.reversal_cash_operation_id)
+        self.assertEqual(shift.cash_ops.count(), 1)
+        detail = self.client.get(reverse("purchase_detail", args=[self.purchase.pk]))
+        self.assertEqual(detail.context["settlement_compensated"], Decimal("50.00"))
+        self.assertEqual(detail.context["settlement_balance"], Decimal("150.00"))
+
     def test_bank_compensation_transaction_cannot_be_voided_outside_compensation_workflow(self):
         account = BankAccount.objects.create(
             company=self.company, bank_name="Test bank", iban="UA123456789012345678901234567",
