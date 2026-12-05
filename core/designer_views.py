@@ -123,6 +123,9 @@ def print_docs(request, doc_type):
     if doc_type != "receipt" and getattr(getattr(request, "staff_membership", None), "role", "") not in ("owner", "admin", "manager"):
         raise PermissionDenied
     ctxs = docs.load(doc_type, request)
+    if doc_type == "pricetag" and not ctxs:
+        messages.warning(request, "Спочатку позначте один або кілька товарів у списку, а потім натисніть «Друк / перегляд» або «PDF».")
+        return redirect("product_list")
     tpl = pick_template(doc_type, request.GET.get("template"), request.company)
     res, err = _sanitize_or_400(tpl.layout, doc_type)
     if err:
