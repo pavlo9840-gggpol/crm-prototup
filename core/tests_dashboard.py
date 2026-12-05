@@ -43,6 +43,39 @@ class UnifiedNavigationTests(TestCase):
         self.assertContains(response, 'data-g="Продажі та замовлення"')
         self.assertContains(response, 'data-g="Фінанси та звіти"')
 
+    def test_design_settings_page_and_preset_are_saved_per_company(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse("design_settings"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Темний")
+        self.assertContains(response, "М'ятний")
+        response = self.client.post(reverse("design_settings"), {"preset": "mint"})
+        self.assertRedirects(response, reverse("design_settings"))
+        from core.models import CompanySettings
+        config = CompanySettings.get(self.company).theme_config
+        self.assertEqual(config["preset"], "mint")
+        self.assertEqual(config["palette"]["bg"], "#eaf3ef")
+
+    def test_design_settings_save_custom_palette_and_reject_invalid_hex(self):
+        self.client.force_login(self.staff)
+        payload = {"preset":"custom","bg":"#101820","card":"#202a33","side":"#18232c","ink":"#f1f5f8","mute":"#b5c1ca","line":"#46535e","primary":"#72a9ce"}
+        response = self.client.post(reverse("design_settings"), payload)
+        self.assertRedirects(response, reverse("design_settings"))
+        from core.models import CompanySettings
+        config = CompanySettings.get(self.company).theme_config
+        self.assertEqual(config["palette"]["bg"], "#101820")
+        self.assertEqual(config["palette"]["primary"], "#72a9ce")
+        payload["bg"] = "url(javascript:alert(1))"
+        self.client.post(reverse("design_settings"), payload)
+        config = CompanySettings.get(self.company).theme_config
+        self.assertEqual(config["palette"]["bg"], "#101820")
+
+    def test_theme_css_only_uses_validated_color_values(self):
+        from core.theme_config import theme_css_for_config
+        css = theme_css_for_config({"preset":"custom","palette":{"bg":"url(javascript:alert(1))"}})
+        self.assertIn("--bg:#e9edef", css)
+        self.assertNotIn("javascript", css)
+
     def test_staff_dashboard_renders_integrated_workspaces(self):
         self.client.force_login(self.staff)
         response = self.client.get(reverse("dashboard"))
