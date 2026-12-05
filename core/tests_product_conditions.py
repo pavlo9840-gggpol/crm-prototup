@@ -67,6 +67,6 @@ class ProductConditionTests(TestCase):
         response = self.client.get("/inventory/movements/")
         self.assertEqual(response.status_code, 200)
         groups = response.context["nav_groups"]
-        stock = next(group for group in groups if group["title"] == "Склад")
+        stock = next(group for group in groups if group["title"] == "Товари та склад")
         active = [item["name"] for item in stock["items"] if item["active"]]
         self.assertEqual(active, ["inventory_movements"])
