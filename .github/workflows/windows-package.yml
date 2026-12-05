@@ -4,6 +4,9 @@ on:
     branches:
       - feature/unified-autozapaz-workflows
   workflow_dispatch:
+concurrency:
+  group: windows-package-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -25,7 +28,7 @@ jobs:
       - name: Compile installer
         shell: pwsh
         run: |
-          $Compiler = Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"
+          $Compiler = Join-Path "${env:ProgramFiles(x86)}" "Inno Setup 6\ISCC.exe"
           & $Compiler ./deploy/windows/Kramo.iss
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
       - name: Upload installer artifact
