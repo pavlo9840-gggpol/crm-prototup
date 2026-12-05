@@ -66,6 +66,57 @@ class SupplierCompensationTests(TestCase):
         )
         self.assertEqual(total, Decimal("125.00"))
 
+    def test_mixed_compensation_cap_and_bank_void_restore_purchase_balance(self):
+        account = BankAccount.objects.create(
+            company=self.company, bank_name="Mixed compensation bank",
+            iban="UA123456789012345678901234567",
+        )
+        self.post_compensation({
+            "kind": "bank", "amount": "125.00",
+            "bank_account": str(account.pk), "note": "Перша частина повернення",
+        })
+        self.post_compensation({
+            "kind": "credit", "amount": "75.01",
+            "note": "Спроба перевищити загальну суму",
+        })
+        self.assertEqual(
+            SupplierCompensation.objects.filter(
+                supplier_return=self.returned, is_void=False
+            ).aggregate(total=__import__("django.db.models", fromlist=["Sum"]).Sum("amount"))["total"],
+            Decimal("125.00"),
+        )
+
+        self.post_compensation({
+            "kind": "credit", "amount": "75.00",
+            "note": "Завершальна кредит-нота",
+        })
+        detail = self.client.get(reverse("purchase_detail", args=[self.purchase.pk]))
+        self.assertEqual(detail.context["settlement_compensated"], Decimal("200.00"))
+        self.assertEqual(detail.context["settlement_balance"], Decimal("0.00"))
+
+        bank_entry = SupplierCompensation.objects.get(
+            supplier_return=self.returned, kind=SupplierCompensation.BANK
+        )
+        response = self.client.post(
+            reverse("supplier_compensation_void", args=[bank_entry.pk]),
+            {"reason": "Банківське повернення відкликано"},
+        )
+        self.assertRedirects(response, reverse("purchase_detail", args=[self.purchase.pk]))
+        bank_entry.refresh_from_db()
+        self.assertTrue(bank_entry.is_void)
+        self.assertEqual(
+            bank_entry.reversal_bank_transaction.direction,
+            BankTransaction.EXPENSE,
+        )
+        self.assertEqual(bank_entry.reversal_bank_transaction.amount, Decimal("125.00"))
+
+        detail = self.client.get(reverse("purchase_detail", args=[self.purchase.pk]))
+        self.assertEqual(detail.context["settlement_compensated"], Decimal("75.00"))
+        self.assertEqual(detail.context["settlement_balance"], Decimal("125.00"))
+        account_page = self.client.get(reverse("supplier_account", args=[self.supplier.pk]))
+        self.assertEqual(account_page.status_code, 200)
+        self.assertEqual(account_page.context["account_totals"]["debt"], Decimal("125.00"))
+
     def test_cash_refund_increases_open_cash_drawer_and_records_operation(self):
         shift = Shift.objects.create(
             company=self.company, cashier=self.owner, opening_cash=Decimal("0.00"), drawer={},
