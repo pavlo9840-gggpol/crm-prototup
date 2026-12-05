@@ -7,7 +7,7 @@ PLAN_LIMITS = {
 PRO_FEATURES = frozenset({
     "supplier_api", "supplier_prices", "vehicle_catalogue", "crossrefs",
     "advanced_pricing", "payroll", "nova_poshta", "advanced_analytics",
-    "multi_workstation",
+    "multi_workstation", "prom_integration", "olx_integration", "meta_commerce",
 })
 PLAN_FEATURES = {
     "start": frozenset(),
@@ -28,6 +28,9 @@ FEATURE_LABELS = {
     "advanced_audit": "Розширений аудит",
     "multi_warehouse": "Кілька складів",
     "advanced_integrations": "Розширені інтеграції",
+    "prom_integration": "Інтеграція Prom.ua",
+    "olx_integration": "Інтеграція OLX",
+    "meta_commerce": "Продажі через Instagram та Facebook",
 }
 NAV_FEATURES = {
     "shipment_list": "nova_poshta",
@@ -56,6 +59,9 @@ PATH_FEATURES = (
     ("/pay-plans/", "payroll"),
     ("/my-sales/", "advanced_analytics"),
     ("/shipments/", "nova_poshta"),
+    ("/integrations/prom/", "prom_integration"),
+    ("/integrations/olx/", "olx_integration"),
+    ("/integrations/meta/", "meta_commerce"),
     ("/service/", "service_workshop"),
 )
 # Тимчасово вимкнені модулі не можна активувати навіть окремим доповненням ліцензії.
