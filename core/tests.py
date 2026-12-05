@@ -331,6 +331,30 @@ class DesignerTest(TestCase):
         self.assertContains(settings, "accounts-scroll")
 
 
+
+    def test_friendly_error_pages_are_used_when_debug_is_disabled(self):
+        from django.template.loader import get_template
+        from django.test import override_settings
+
+        with override_settings(DEBUG=False, ALLOWED_HOSTS=["testserver", "localhost", "127.0.0.1"]):
+            not_found = self.adm.get("/__kramo_page_that_does_not_exist__/")
+            self.assertEqual(not_found.status_code, 404)
+            self.assertContains(not_found, "Такої сторінки немає", status_code=404)
+            self.assertContains(not_found, "Kramo")
+            forbidden = self.cs.get("/settings/company/")
+            self.assertEqual(forbidden.status_code, 403)
+            self.assertContains(forbidden, "Недостатньо прав доступу", status_code=403)
+
+        for template_name, expected in (
+            ("400.html", "Не вдалося обробити запит"),
+            ("403.html", "Недостатньо прав доступу"),
+            ("404.html", "Такої сторінки немає"),
+            ("500.html", "Щось пішло не так"),
+        ):
+            rendered = get_template(template_name).render({})
+            self.assertIn(expected, rendered)
+            self.assertIn("На головну", rendered)
+
 class HardeningTest(DesignerTest):
     """Re-uses DesignerTest fixtures; checks fixes found during code review."""
 
