@@ -2,11 +2,12 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from django.utils import timezone
 from unittest.mock import patch
 from django.urls import reverse
 
 from core.models import (Company, StaffMembership, Product, StockAdjustment, StockMovement,
-                         FinanceEntry, BankAccount, BankTransaction, SettlementPayment, Shipment, Supplier, PurchaseOrder, PurchaseOrderItem, Purchase, Sale, SupplierClaim, InventoryCount, InventoryCountItem)
+                         FinanceEntry, BankAccount, BankTransaction, SettlementPayment, Shipment, Supplier, PurchaseOrder, PurchaseOrderItem, Purchase, Sale, SupplierClaim, InventoryCount, InventoryCountItem, PurchaseItem, SupplierReturn)
 
 
 class StaffAccessControlTests(TestCase):
@@ -459,3 +460,73 @@ class StaffAccessControlTests(TestCase):
         self.assertEqual(claim.supplier_response, "")
         self.assertIsNone(count_item.counted_quantity)
         self.assertEqual(InventoryCount.objects.filter(company=self.company).count(), 0)
+
+
+    def test_manager_cannot_return_or_compensate_foreign_purchase_and_cannot_export_foreign_stock(self):
+        other_company = Company.objects.create(
+            name="Foreign supplier return shop",
+            slug="foreign-supplier-return-shop",
+            owner=self.staff,
+        )
+        supplier = Supplier.objects.create(company=other_company, name="Foreign return supplier")
+        product = Product.objects.create(
+            company=other_company, name="Foreign returned item", sku="FOREIGN-RETURN-01",
+            current_stock=Decimal("3.000"),
+        )
+        purchase = Purchase.objects.create(
+            company=other_company, supplier=supplier, user=self.staff,
+            number="FOREIGN-RETURN-PURCHASE", total=Decimal("30.00"),
+        )
+        item = PurchaseItem.objects.create(
+            company=other_company, purchase=purchase, product=product,
+            quantity=Decimal("3.000"), cost_price=Decimal("10.00"),
+        )
+        foreign_return = SupplierReturn.objects.create(
+            company=other_company, purchase_item=item, supplier=supplier,
+            quantity=Decimal("1.000"), unit_cost=Decimal("10.00"),
+            compensation_type="credit", reason="Foreign return",
+            completed_at=timezone.now(), created_by=self.staff,
+        )
+
+        self.client.force_login(self.staff)
+        return_response = self.client.post(
+            reverse("supplier_return_create", args=[purchase.pk, item.pk]),
+            {"quantity": "1.000", "reason": "Unauthorized return", "compensation_type": "credit"},
+        )
+        compensation_response = self.client.post(
+            reverse("supplier_return_compensate", args=[foreign_return.pk]),
+            {"kind": "credit", "amount": "10.00", "note": "Unauthorized compensation"},
+        )
+        self.assertEqual(return_response.status_code, 404)
+        self.assertEqual(compensation_response.status_code, 404)
+
+        foreign_adjustment = self.client.post(
+            reverse("inventory_adjust"),
+            {
+                "product": product.pk, "kind": "writeoff", "quantity": "1.000",
+                "reason": "other", "note": "Unauthorized foreign stock adjustment",
+            },
+        )
+        self.assertEqual(foreign_adjustment.status_code, 200)
+        product.refresh_from_db()
+        self.assertEqual(product.current_stock, Decimal("3.000"))
+        self.assertFalse(StockAdjustment.objects.filter(product=product).exists())
+        self.assertEqual(SupplierReturn.objects.filter(company=other_company).count(), 1)
+        self.assertEqual(StockMovement.objects.filter(product=product).count(), 0)
+
+        StockMovement.objects.create(
+            company=self.company, product=self.product, movement_type="purchase",
+            quantity_change=Decimal("1.000"), balance_after=Decimal("6.000"),
+            doc_ref="OWN-STOCK-MOVEMENT-REF", user=self.staff,
+        )
+        StockMovement.objects.create(
+            company=other_company, product=product, movement_type="purchase",
+            quantity_change=Decimal("3.000"), balance_after=Decimal("3.000"),
+            doc_ref="FOREIGN-STOCK-MOVEMENT-SECRET", user=self.staff,
+        )
+        export = self.client.get(reverse("inventory_movements"), {"export": "csv"})
+        self.assertEqual(export.status_code, 200)
+        csv_content = export.content.decode("utf-8-sig")
+        self.assertIn("OWN-STOCK-MOVEMENT-REF", csv_content)
+        self.assertNotIn("FOREIGN-STOCK-MOVEMENT-SECRET", csv_content)
+        self.assertNotIn("Foreign returned item", csv_content)
