@@ -10,10 +10,11 @@
   <onfailure action="restart" delay="5 sec"/>
   <logpath>%ProgramData%\Kramo\logs</logpath>
   <log mode="roll-by-size"><sizeThreshold>10240</sizeThreshold><keepFiles>8</keepFiles></log>
+  <env name="DJANGO_SECRET_KEY" value="__DJANGO_SECRET_KEY__"/>
   <env name="DJANGO_DEBUG" value="0"/>
   <env name="DJANGO_ALLOWED_HOSTS" value="localhost,127.0.0.1,[::1]"/>
   <env name="AUTOZAPAZ_DATA_DIR" value="%ProgramData%\Kramo\data"/>
   <env name="AUTOZAPAZ_BACKUP_DIR" value="%ProgramData%\Kramo\backups"/>
-  <env name="AUTOZAPAZ_REQUIRE_LICENSE" value="1"/>
+  <env name="AUTOZAPAZ_REQUIRE_LICENSE" value="0"/>
   <env name="AUTOZAPAZ_SECURE_COOKIES" value="0"/>
 </service>
