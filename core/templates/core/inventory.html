@@ -1,7 +1,42 @@
-{% extends "core/base.html" %}{% block content %}<h2>Запаси</h2>
-<form class="filter"><input name="q" value="{{ q }}" placeholder="Пошук"><select name="category"><option value="">Усі категорії</option>{% for c in categories %}<option value="{{ c.pk }}" {% if cat == c.pk|stringformat:"s" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
-<select name="status"><option value="">Усі статуси</option><option value="ok" {% if st == "ok" %}selected{% endif %}>Норма</option><option value="low" {% if st == "low" %}selected{% endif %}>Низький</option><option value="out" {% if st == "out" %}selected{% endif %}>Відсутній</option></select>
-<button class="btn">Фільтр</button> <a class="btn green" href="{% url 'inventory_adjust' %}">Коригування</a> <a class="btn gray" href="{% url 'inventory_movements' %}">Потік запасів</a> <a class="btn gray" href="{% url 'report_stock' %}">Звіт</a> <a class="btn" target="_blank" href="{% url 'print_stock_report' %}?{{ request.GET.urlencode }}">🖨 Друк звіту</a> <a class="btn gray" href="{% url 'designer_select' %}?type=stock_report">Шаблони звіту</a></form>
-<table><tr><th>Товар<th>Категорія<th class="n">Залишок<th class="n">Мінімум<th>Статус</tr>
-{% for p in products %}<tr class="{% if p.current_stock <= 0 %}out{% elif p.is_low %}low{% endif %}"><td>{{ p.name }}<td>{{ p.category|default:"—" }}<td class="n">{{ p.current_stock|floatformat:"-3" }}<td class="n">{{ p.min_stock|floatformat:"-3" }}
-<td>{% if p.current_stock <= 0 %}Відсутній{% elif p.is_low %}⚠ Низький{% else %}Норма{% endif %}</tr>{% endfor %}</table>{% endblock %}
+{% extends "core/base.html" %}{% block content %}
+<style>
+.inventory-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.inventory-actions,.inventory-filter{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.inventory-filter input,.inventory-filter select{min-height:40px}
+.inventory-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0 18px}
+.inventory-stat{background:var(--card,#fff);border:1px solid var(--line,#e5eaf1);border-radius:12px;padding:14px 16px;min-width:0}
+.inventory-stat small{display:block;color:var(--mute);font-size:12px;margin-bottom:6px}
+.inventory-stat strong{font-size:22px;line-height:1.2}
+.inventory-stat .sub{font-size:11px;color:var(--mute);margin-top:4px}
+.inventory-table-wrap{overflow-x:auto;border:1px solid var(--line,#e5eaf1);border-radius:12px;background:var(--card,#fff)}
+.inventory-table{width:100%;border-collapse:collapse;min-width:760px}
+.inventory-table th{background:var(--soft,#f6f8fb);color:var(--mute);font-size:12px;text-align:left;padding:12px 14px;white-space:nowrap}
+.inventory-table td{padding:13px 14px;border-top:1px solid var(--line,#edf0f4);vertical-align:middle}
+.inventory-table tr:hover td{background:var(--soft,#fafbfd)}
+.inventory-table .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.inventory-name{font-weight:700;color:var(--text,#243247)}
+.inventory-meta{font-size:11px;color:var(--mute);margin-top:4px}
+.stock-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 9px;border-radius:20px;font-size:11px;font-weight:700;white-space:nowrap}
+.stock-pill.ok{background:#e8f7ee;color:#167344}.stock-pill.low{background:#fff4d6;color:#966000}.stock-pill.out{background:#fee9e7;color:#b42318}
+.inventory-empty{text-align:center;padding:34px 16px;color:var(--mute)}
+@media(max-width:850px){.inventory-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.inventory-stat strong{font-size:19px}}
+@media(max-width:520px){.inventory-stats{gap:8px}.inventory-stat{padding:11px}.inventory-filter>*{width:100%}.inventory-filter .btn{width:auto}}
+</style>
+<div class="inventory-head"><div><h2 style="margin:0">Залишки товарів</h2><div style="color:var(--mute);font-size:13px;margin-top:4px">Актуальна кількість товару на складі та контроль мінімальних запасів</div></div>
+<div class="inventory-actions"><a class="btn green" href="{% url 'inventory_adjust' %}">Коригування</a><a class="btn gray" href="{% url 'inventory_movements' %}">Рух товарів</a><a class="btn gray" href="{% url 'inventory_count_list' %}">Інвентаризація</a><a class="btn gray" href="{% url 'report_stock' %}">Звіт</a><a class="btn" target="_blank" href="{% url 'print_stock_report' %}?{{ request.GET.urlencode }}">Друк</a></div></div>
+<div class="inventory-stats">
+<div class="inventory-stat"><small>Активні товари</small><strong>{{ stats.total|default:0 }}</strong><div class="sub">Усього в номенклатурі</div></div>
+<div class="inventory-stat"><small>Загальна кількість</small><strong>{{ stats.units|default:0|floatformat:"-3" }}</strong><div class="sub">У всіх одиницях виміру</div></div>
+<div class="inventory-stat"><small>Потрібно поповнити</small><strong>{{ stats.low|default:0 }}</strong><div class="sub">Нижче мінімального рівня</div></div>
+<div class="inventory-stat"><small>Немає в наявності</small><strong>{{ stats.out|default:0 }}</strong><div class="sub">Нульовий або від'ємний залишок</div></div>
+</div>
+<form class="filter inventory-filter" method="get"><input name="q" value="{{ q }}" placeholder="Назва, артикул або штрихкод">
+<select name="category"><option value="">Усі категорії</option>{% for c in categories %}<option value="{{ c.pk }}" {% if cat == c.pk|stringformat:"s" %}selected{% endif %}>{{ c }}</option>{% endfor %}</select>
+<select name="status"><option value="">Усі статуси</option><option value="ok" {% if st == "ok" %}selected{% endif %}>У нормі</option><option value="low" {% if st == "low" %}selected{% endif %}>Потрібно поповнити</option><option value="out" {% if st == "out" %}selected{% endif %}>Немає в наявності</option></select>
+<select name="sort"><option value="name" {% if sort == "name" %}selected{% endif %}>За назвою</option><option value="-stock" {% if sort == "-stock" %}selected{% endif %}>Залишок: найбільший</option><option value="stock" {% if sort == "stock" %}selected{% endif %}>Залишок: найменший</option><option value="-value" {% if sort == "-value" %}selected{% endif %}>Вартість запасу: найбільша</option></select>
+<button class="btn">Застосувати</button><a class="btn gray" href="{% url 'inventory' %}">Скинути</a></form>
+<div class="inventory-table-wrap"><table class="inventory-table"><thead><tr><th>Товар</th><th>Категорія</th><th class="num">Залишок</th><th class="num">Мінімум</th><th>Стан</th></tr></thead><tbody>
+{% for p in products %}<tr><td><div class="inventory-name">{{ p.name }}</div><div class="inventory-meta">Артикул: {{ p.sku }}{% if p.barcode %} · ШК: {{ p.barcode }}{% endif %}</div></td><td>{{ p.category|default:"—" }}</td><td class="num"><strong>{{ p.current_stock|floatformat:"-3" }}</strong> {{ p.unit }}</td><td class="num">{{ p.min_stock|floatformat:"-3" }} {{ p.unit }}</td><td>{% if p.current_stock <= 0 %}<span class="stock-pill out">● Немає</span>{% elif p.is_low %}<span class="stock-pill low">● Поповнити</span>{% else %}<span class="stock-pill ok">● У нормі</span>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5" class="inventory-empty">За вибраними умовами товарів не знайдено.</td></tr>{% endfor %}
+</tbody></table></div>
+{% endblock %}
