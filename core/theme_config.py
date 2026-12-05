@@ -45,8 +45,32 @@ def normalize_theme_config(config):
     palette = normalize_palette(config.get("palette"), fallback=base)
     if preset in PRESETS and not isinstance(config.get("palette"), dict): palette = base.copy()
     return {"preset":preset,"palette":palette}
+COMPONENT_OVERRIDES = """
+/* POS: adapt working surfaces while preserving semantic status colors. */
+#sugg .box,.mbox,.tile,.product-row,.product-photo-empty,.pos-drawer,.cartbox,.totals,#q,.pos-shortcuts span,.tabs button,.den button,.qb button,#chips button{background-color:var(--card);color:var(--ink);border-color:var(--line)}
+#sugg .sec{background:var(--pri-soft);color:var(--mute)}
+#sugg .it.act,#sugg .it:hover,#cart tr.last td{background:var(--pri-soft)}
+#sugg .box{border-color:var(--line)}
+#cart th{background:var(--pri-soft);color:var(--mute)}
+#cart input{background:var(--card);color:var(--ink);border-color:var(--line)}
+.qb button:hover,#chips button:hover,.tabs button:hover,.den button:hover{background:var(--pri-soft)}
+#chips button.on,.tabs button.on{background:var(--pri);color:var(--pri-text);border-color:var(--pri)}
+#hold{background:var(--pri-soft);color:var(--ink);border-color:var(--line)}
+.big,.pos-drawer b,.product-name,.product-price,.product-stock{color:var(--ink)}
+.pos-hint,.product-meta,.supplier-empty,.dash-kicker,.dash-shortcuts-label,.dash-kpi-label,.dash-finance span,.dash-panel-head a,.dash-chart>div,.dash-chart b,.dash-workflow small,.dash-list-row,.dash-critical-row,.dash-move{color:var(--mute)}
+.product-row{border-color:var(--line)}
+.product-photo,.product-photo-empty{border-color:var(--line);background:var(--card)}
+.supplier-offer,.dash-list-row,.dash-critical-row,.dash-move{border-color:var(--line)}
+.dash-shortcuts a,.dash-workflow,.dash-quick a{background:var(--card);border-color:var(--line);color:var(--ink)}
+.dash-shortcuts a:hover,.dash-workflow:hover,.dash-quick a:hover{background:var(--pri-soft);border-color:var(--line);color:var(--ink)}
+.dash-workflow .symbol{background:var(--pri-soft);color:var(--pri)}
+.dash-kpi strong,.dash-finance b,.dash-list-row b,.dash-critical-row b,.dash-move b{color:var(--ink)}
+.dash-kpi.attention{background:var(--card)}
+""".strip()
+
+
 def theme_css_for_config(config):
     p = normalize_theme_config(config)["palette"]
     variables = {"--bg":p["bg"],"--card":p["card"],"--ink":p["ink"],"--mute":p["mute"],"--line":p["line"],"--pri":p["primary"],"--pri2":f'color-mix(in srgb,{p["primary"]} 86%,black)',"--side":p["side"],"--pri-text":("#111827" if _contrast("#111827", p["primary"]) >= _contrast("#ffffff", p["primary"]) else "#ffffff"),"--pri-soft":f'color-mix(in srgb,{p["primary"]} 13%,{p["card"]})',"--ring":f'0 0 0 3px color-mix(in srgb,{p["primary"]} 24%,transparent)'}
     css = ":root{" + ";".join(f"{k}:{v}" for k,v in variables.items()) + "}"
-    return css + ("body{background:var(--bg)!important;color:var(--ink)!important}.top{background:var(--side)!important;color:var(--ink)!important;box-shadow:none;border-bottom:1px solid var(--line)}.top a,.top button{color:var(--ink)}.top .who{color:var(--mute)}.top .who i{background:var(--pri);color:var(--pri-text)}.sidebar{background:var(--side)!important;border-color:var(--line)}.sidebar a,.sidebar a.solo,.gh{color:var(--ink)}.gb a{color:var(--mute)}.grp.act>.gh{color:var(--pri)}.sidebar a.on,.sidebar a.solo.on{background:var(--pri);color:var(--pri-text)}.btn{color:var(--pri-text)}.btn.red,.btn.green{color:#fff}.gh:hover,.sidebar a:hover{background:var(--pri-soft)}.card,table,form.filter,main .dash-kpi,main .dash-panel,main .dash-shortcuts a{background:var(--card)!important;border-color:var(--line)}th{background:var(--pri-soft);color:var(--mute)}td,th{border-bottom-color:var(--line)}table tr:hover td{background:var(--pri-soft)}input,select,textarea{background:var(--card);color:var(--ink);border-color:var(--line)}.btn.gray{background:var(--pri-soft);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}.msg{background:var(--pri-soft);color:var(--ink)}main .dash-workflow{background:var(--pri-soft);border-color:var(--line)}main .dash-workflow:hover{background:color-mix(in srgb,var(--pri) 18%,var(--card));border-color:var(--line)}main .dash-panel-head a,main .dash-kpi a{color:var(--pri)}")
+    return css + ("body{background:var(--bg)!important;color:var(--ink)!important}.top{background:var(--side)!important;color:var(--ink)!important;box-shadow:none;border-bottom:1px solid var(--line)}.top a,.top button{color:var(--ink)}.top .who{color:var(--mute)}.top .who i{background:var(--pri);color:var(--pri-text)}.sidebar{background:var(--side)!important;border-color:var(--line)}.sidebar a,.sidebar a.solo,.gh{color:var(--ink)}.gb a{color:var(--mute)}.grp.act>.gh{color:var(--pri)}.sidebar a.on,.sidebar a.solo.on{background:var(--pri);color:var(--pri-text)}.btn{color:var(--pri-text)}.btn.red,.btn.green{color:#fff}.gh:hover,.sidebar a:hover{background:var(--pri-soft)}.card,table,form.filter,main .dash-kpi,main .dash-panel,main .dash-shortcuts a{background:var(--card)!important;border-color:var(--line)}th{background:var(--pri-soft);color:var(--mute)}td,th{border-bottom-color:var(--line)}table tr:hover td{background:var(--pri-soft)}input,select,textarea{background:var(--card);color:var(--ink);border-color:var(--line)}.btn.gray{background:var(--pri-soft);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}.msg{background:var(--pri-soft);color:var(--ink)}main .dash-workflow{background:var(--pri-soft);border-color:var(--line)}main .dash-workflow:hover{background:color-mix(in srgb,var(--pri) 18%,var(--card));border-color:var(--line)}main .dash-panel-head a,main .dash-kpi a{color:var(--pri)}") + COMPONENT_OVERRIDES
