@@ -849,15 +849,20 @@ def supplier_credit_apply(request, target_pk):
 
         def document_credit(purchase):
             paid = SettlementPayment.objects.filter(company=request.company, purchase=purchase, is_void=False).aggregate(v=Sum("amount"))["v"] or D0
-            compensated = SupplierCompensation.objects.filter(company=request.company, purchase=purchase, kind=SupplierCompensation.CREDIT, is_void=False).aggregate(v=Sum("amount"))["v"] or D0
+            # Every confirmed compensation method reduces the payable and may
+            # create supplier credit; the unified ledger must not count only
+            # credit notes while ignoring cash/bank refunds.
+            compensated = SupplierCompensation.objects.filter(
+                company=request.company, purchase=purchase, is_void=False
+            ).aggregate(v=Sum("amount"))["v"] or D0
             outgoing = SupplierCreditApplication.objects.filter(company=request.company, source_purchase=purchase, is_void=False).aggregate(v=Sum("amount"))["v"] or D0
             incoming = SupplierCreditApplication.objects.filter(company=request.company, target_purchase=purchase, is_void=False).aggregate(v=Sum("amount"))["v"] or D0
             return paid, compensated, outgoing, incoming
 
         source_paid, source_comp, source_out, source_in = document_credit(source)
         target_paid, target_comp, target_out, target_in = document_credit(target)
-        source_available = max(D0, source_paid + source_comp - source.total - source_out)
-        target_due = max(D0, target.total - target_paid - target_comp - target_in)
+        source_available = max(D0, source_paid + source_comp + source_in - source.total - source_out)
+        target_due = max(D0, target.total - target_paid - target_comp - target_in + target_out)
         if amount > source_available:
             messages.error(request, f"Доступний кредит із накладної {source.number}: {source_available:.2f} ₴.")
             return redirect("purchase_detail", pk=target.pk)
