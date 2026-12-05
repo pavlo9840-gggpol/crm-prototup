@@ -26,7 +26,7 @@
 <div class="inventory-actions"><a class="btn green" href="{% url 'inventory_adjust' %}">Коригування</a><a class="btn gray" href="{% url 'inventory_movements' %}">Рух товарів</a><a class="btn gray" href="{% url 'inventory_count_list' %}">Інвентаризація</a><a class="btn gray" href="{% url 'report_stock' %}">Звіт</a><a class="btn" target="_blank" href="{% url 'print_stock_report' %}?{{ request.GET.urlencode }}">Друк</a></div></div>
 <div class="inventory-stats">
 <div class="inventory-stat"><small>Активні товари</small><strong>{{ stats.total|default:0 }}</strong><div class="sub">Усього в номенклатурі</div></div>
-<div class="inventory-stat"><small>Загальна кількість</small><strong>{{ stats.units|default:0|floatformat:"-3" }}</strong><div class="sub">У всіх одиницях виміру</div></div>
+<div class="inventory-stat"><small>Загальна кількість</small><strong>{{ stats.units|default:0|floatformat:"-3" }}</strong><div class="sub">Собівартість запасів: {{ stats.cost_value|default:0|floatformat:2 }} ₴</div></div>
 <div class="inventory-stat"><small>Потрібно поповнити</small><strong>{{ stats.low|default:0 }}</strong><div class="sub">Нижче мінімального рівня</div></div>
 <div class="inventory-stat"><small>Немає в наявності</small><strong>{{ stats.out|default:0 }}</strong><div class="sub">Нульовий або від'ємний залишок</div></div>
 </div>
