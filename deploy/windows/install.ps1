@@ -4,7 +4,7 @@ $Root=Split-Path -Parent $MyInvocation.MyCommand.Path; $Data=Join-Path $env:Prog
 $EnvFile=Join-Path $Data 'kramo.env'; $ServiceHome=Join-Path $Data 'service'; $ServiceExe=Join-Path $ServiceHome 'KramoService.exe'; $Python=Join-Path $Root 'runtime\python.exe'; $App=Join-Path $Root 'app'; $ServiceName='KramoLocalCRM'
 $IsAdmin=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if(-not $IsAdmin){throw 'Run the installer as Administrator.'}
-if(-not(Test-Path $Python) -or -not(Test-Path $ServiceExe) -or -not(Test-Path (Join-Path $App 'manage.py'))){throw 'Installation payload is incomplete.'}
+if(-not(Test-Path $Python) -or -not(Test-Path (Join-Path $Root 'KramoService.exe')) -or -not(Test-Path (Join-Path $App 'manage.py'))){throw 'Installation payload is incomplete.'}
 New-Item -ItemType Directory -Force -Path $Data,(Join-Path $Data 'data'),(Join-Path $Data 'backups'),(Join-Path $Data 'logs') | Out-Null
 $Secret=''
 if(-not(Test-Path $EnvFile)){
