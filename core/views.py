@@ -1643,8 +1643,16 @@ def sale_return_settle(request, pk, return_pk):
 @company_required
 @tenant_staff_only
 def inventory(request):
-    qs = company_queryset(Product.objects.select_related("category").filter(is_active=True), request)
-    q, cat, st = request.GET.get("q", ""), request.GET.get("category", ""), request.GET.get("status", "")
+    base_qs = company_queryset(Product.objects.select_related("category").filter(is_active=True), request)
+    stats = base_qs.aggregate(
+        total=Count("pk"),
+        low=Count("pk", filter=Q(current_stock__gt=0, current_stock__lte=F("min_stock"))),
+        out=Count("pk", filter=Q(current_stock__lte=0)),
+        units=Sum("current_stock"),
+        cost_value=Sum(ExpressionWrapper(F("current_stock") * F("cost_price"), output_field=DEC)),
+    )
+    qs = base_qs
+    q, cat, st = request.GET.get("q", "").strip(), request.GET.get("category", ""), request.GET.get("status", "")
     if q:
         qs = qs.filter(Q(name_lc__contains=q.lower()) | Q(sku__icontains=q) | Q(barcode__icontains=q))
     if cat.isdigit():
@@ -1655,8 +1663,17 @@ def inventory(request):
         qs = qs.filter(current_stock__gt=0, current_stock__lte=F("min_stock"))
     elif st == "ok":
         qs = qs.filter(current_stock__gt=F("min_stock"))
-    return render(request, "core/inventory.html", {"products": qs, "categories": company_queryset(Category.objects.all(), request),
-                                                   "q": q, "cat": cat, "st": st})
+    sort = request.GET.get("sort", "name")
+    sort_map = {"name": "name", "-name": "-name", "stock": "current_stock", "-stock": "-current_stock",
+                "value": "stock_cost_value", "-value": "-stock_cost_value"}
+    if sort in sort_map:
+        if "value" in sort:
+            qs = qs.annotate(stock_cost_value=ExpressionWrapper(F("current_stock") * F("cost_price"), output_field=DEC))
+        qs = qs.order_by(sort_map[sort], "name")
+    return render(request, "core/inventory.html", {
+        "products": qs, "categories": company_queryset(Category.objects.all(), request),
+        "q": q, "cat": cat, "st": st, "sort": sort, "stats": stats,
+    })
 
 
 @login_required
