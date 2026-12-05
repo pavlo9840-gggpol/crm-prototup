@@ -460,6 +460,15 @@ class SupplierCompensationTests(TestCase):
         account_page = self.client.get(reverse("supplier_account", args=[self.supplier.pk]))
         self.assertEqual(account_page.context["account_totals"]["supplier_credit"], Decimal("120.00"))
 
+        balances_report = self.client.get(reverse("supplier_balances_report"))
+        self.assertEqual(balances_report.status_code, 200)
+        self.assertEqual(balances_report.context["totals"]["debt"], Decimal("0.00"))
+        self.assertEqual(balances_report.context["totals"]["credit"], Decimal("120.00"))
+
+        settlements = self.client.get(reverse("settlements_home"))
+        self.assertEqual(settlements.status_code, 200)
+        self.assertEqual(settlements.context["supplier_total"], Decimal("0.00"))
+
     def test_supplier_credit_transfer_reduces_target_debt_and_consumes_source_credit(self):
         from core.settlement_views import _balance_for
 
