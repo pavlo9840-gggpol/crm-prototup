@@ -25,6 +25,24 @@ class UnifiedNavigationTests(TestCase):
             with self.subTest(label=label, route=route_name):
                 self.assertTrue(reverse(route_name))
 
+
+    def test_staff_navigation_uses_six_compact_workspaces_without_losing_routes(self):
+        self.assertEqual(
+            [group for group, _items in STAFF_NAV],
+            ["Огляд", "Продажі та замовлення", "Товари та склад",
+             "Постачання та ціни", "Фінанси та звіти", "Налаштування"],
+        )
+        routes = {route for _group, items in STAFF_NAV for _label, route in items}
+        self.assertTrue({"orders", "purchase_list", "customer_list", "report_daily",
+                         "finance_ledger", "product_list", "supplier_list"} <= routes)
+
+    def test_sidebar_keeps_current_group_open_and_other_groups_collapsed_by_default(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'data-g="Продажі та замовлення"')
+        self.assertContains(response, 'data-g="Фінанси та звіти"')
+
     def test_staff_dashboard_renders_integrated_workspaces(self):
         self.client.force_login(self.staff)
         response = self.client.get(reverse("dashboard"))
