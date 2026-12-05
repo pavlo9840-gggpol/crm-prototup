@@ -60,7 +60,13 @@ class BusinessProfileMiddleware:
     def __call__(self, request):
         company = getattr(request, "company", None)
         if company is not None:
-            from .business_profiles import required_profile_for_path
+            from .business_profiles import CHANNEL_INTEGRATION_PATH_PREFIXES, profile_allows_channel_integrations, required_profile_for_path
+            if any(request.path.startswith(prefix) for prefix in CHANNEL_INTEGRATION_PATH_PREFIXES) and not profile_allows_channel_integrations(company.business_type):
+                from django.shortcuts import render
+                return render(request, "core/business_profile_required.html", {
+                    "required_profile": "будь-якого профілю, крім «Продуктовий магазин»",
+                    "current_profile": company.get_business_type_display(),
+                }, status=403)
             required = required_profile_for_path(request.path)
             if required and company.business_type != required:
                 from django.shortcuts import render
