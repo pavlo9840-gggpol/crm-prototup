@@ -9,7 +9,7 @@ New-Item -ItemType Directory -Force -Path $Data,(Join-Path $Data 'data'),(Join-P
 $Secret=''
 if(-not(Test-Path $EnvFile)){
  $Secret=[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(64))
- @("DJANGO_SECRET_KEY=$Secret","DJANGO_DEBUG=0","DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,[::1]","AUTOZAPAZ_DATA_DIR=$(Join-Path $Data 'data')","AUTOZAPAZ_BACKUP_DIR=$(Join-Path $Data 'backups')","AUTOZAPAZ_REQUIRE_LICENSE=1","AUTOZAPAZ_SECURE_COOKIES=0") | Set-Content -Path $EnvFile -Encoding ASCII
+ @("DJANGO_SECRET_KEY=$Secret","DJANGO_DEBUG=0","DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,[::1]","AUTOZAPAZ_DATA_DIR=$(Join-Path $Data 'data')","AUTOZAPAZ_BACKUP_DIR=$(Join-Path $Data 'backups')","AUTOZAPAZ_REQUIRE_LICENSE=0","AUTOZAPAZ_SECURE_COOKIES=0") | Set-Content -Path $EnvFile -Encoding ASCII
 }
 else {
  $ExistingSecret=(Get-Content $EnvFile | Where-Object {$_ -match '^DJANGO_SECRET_KEY=' | Select-Object -First 1})
@@ -26,6 +26,12 @@ $SystemRule=New-Object System.Security.AccessControl.FileSystemAccessRule('SYSTE
 $AdminRule=New-Object System.Security.AccessControl.FileSystemAccessRule('Administrators','FullControl','ContainerInherit,ObjectInherit','None','Allow')
 $Acl.SetAccessRule($SystemRule); $Acl.SetAccessRule($AdminRule); Set-Acl -Path $Data -AclObject $Acl
 if(Get-Service -Name $ServiceName -ErrorAction SilentlyContinue){Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue;& $ServiceExe uninstall;if($LASTEXITCODE -ne 0){throw 'Could not remove previous service wrapper.'}}
+$env:DJANGO_SECRET_KEY=$Secret
+$env:DJANGO_DEBUG='0'
+$env:DJANGO_ALLOWED_HOSTS='localhost,127.0.0.1,[::1]'
+$env:AUTOZAPAZ_DATA_DIR=Join-Path $Data 'data'
+$env:AUTOZAPAZ_BACKUP_DIR=Join-Path $Data 'backups'
+$env:AUTOZAPAZ_REQUIRE_LICENSE='0'
 Push-Location $Root; try {
  & $ServiceExe install; if($LASTEXITCODE -ne 0){throw 'Windows service registration failed.'}
  & $Python (Join-Path $App 'manage.py') migrate --noinput; if($LASTEXITCODE -ne 0){throw 'Database migration failed.'}
