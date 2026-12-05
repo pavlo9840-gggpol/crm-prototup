@@ -56,12 +56,55 @@ ul.errorlist{list-style:none;padding:0;margin:4px 0;color:var(--bad);font-size:1
 @media(max-width:800px){.burger{display:inline-block}.top b{display:none}.sidebar{position:fixed;left:0;top:54px;z-index:25;height:calc(100vh - 54px);transform:translateX(-102%);transition:transform .2s;box-shadow:6px 0 24px rgba(8,14,34,.25)}
 body.sb-open .sidebar{transform:none}main{padding:12px}table{display:block;overflow-x:auto}.top .who span{display:none}}
 @media print{.top,.sidebar,.msg{display:none!important}main{padding:0}.card{box-shadow:none}}
+
+.brand-lockup{display:flex;align-items:center;gap:9px}.brand-mark,.sidebar-brand>span{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;background:#eaf0f3;color:#36576f;font-size:16px;font-weight:800}.brand-lockup small{font-size:12px;font-weight:500;color:#8792a0;margin-left:3px}.sidebar-brand{display:flex;align-items:center;gap:10px;padding:2px 10px 17px;margin-bottom:10px;border-bottom:1px solid var(--line)}.sidebar-brand div{display:grid;gap:1px}.sidebar-brand b{font-size:14px;color:#31495b}.sidebar-brand small{font-size:11px;color:#8b96a2}.top .brand-mark{width:28px;height:28px}/* Kramo visual refresh — quiet surfaces, clear hierarchy, consistent spacing */
+:root{--bg:#f5f6f8;--card:#fff;--ink:#202938;--mute:#748092;--line:#e7eaf0;--pri:#496b83;--pri2:#36576f;--pri-soft:#edf3f6;--ok:#43836b;--ok-soft:#edf6f1;--bad:#b85d58;--bad-soft:#fbefee;--warn:#9a7840;--warn-soft:#f8f3e9;--side:#fff;--r:14px;--sh:0 2px 10px rgba(27,39,51,.045);--ring:0 0 0 3px rgba(73,107,131,.18)}
+body{background:var(--bg);color:#263241}
+.top{height:60px;background:rgba(255,255,255,.96);color:var(--ink);border-bottom:1px solid var(--line);box-shadow:0 1px 4px rgba(27,39,51,.035);padding:0 22px;gap:10px}
+.top b{color:#263b4a;font-size:17px;letter-spacing:-.02em;margin-right:18px}
+.top a,.top button{color:#5d6a78;border-radius:9px}.top a:hover,.top button:hover{background:#f1f4f6;color:#263b4a}.top a.on{background:var(--pri-soft);color:var(--pri2)}
+.top .who{color:#657384}.top .who i{background:#e9eff3;color:#36576f}
+.top .rate{font-variant-numeric:tabular-nums}
+.shell{min-height:calc(100vh - 60px)}
+.sidebar{width:224px;top:60px;height:calc(100vh - 60px);padding:17px 12px;background:#fbfcfd;border-right:1px solid var(--line)}
+.sidebar:before{content:"РОБОЧИЙ ПРОСТІР";display:block;padding:5px 11px 12px;font-size:10px;letter-spacing:.11em;font-weight:800;color:#9aa5b1}
+.grp{margin:4px 0}
+.gh{padding:10px 11px;border-radius:10px;color:#536171;font-size:13px;font-weight:650}
+.gh .ic,.sidebar a.solo .ic{width:21px;filter:saturate(.65);font-size:15px}
+.gh:hover,.sidebar a:hover{background:#f0f3f5}
+.grp.act>.gh{color:#36576f}
+.gb{transition:max-height .22s ease}
+.gb a{margin:2px 0;padding:8px 10px 8px 40px;color:#697585;font-size:13px;border-radius:8px}
+.sidebar a.on{background:#eaf0f3;color:#34566e;box-shadow:none;font-weight:700}
+.sidebar a.solo{padding:10px 11px;border-radius:10px;color:#536171;font-size:13px}
+.sidebar a.solo.on{background:#eaf0f3;color:#34566e}
+main{padding:26px 30px;max-width:1600px}
+h2{font-size:24px;letter-spacing:-.035em;font-weight:700;color:#243342}
+h3{font-size:15px;letter-spacing:-.01em;color:#334252}
+.card,table,form.filter{border:1px solid var(--line);box-shadow:var(--sh);border-radius:14px}
+.card{padding:19px}
+th{background:#f7f8fa;color:#8792a0}
+td,th{border-bottom-color:#edf0f3}
+table tr:hover td{background:#fafbfc}
+.kpi .card{border-left:0;position:relative;padding:17px 18px 16px}
+.kpi .card:before{content:"";position:absolute;left:0;top:15px;bottom:15px;width:3px;border-radius:3px;background:#9bb0bf}
+.kpi .card.low:before{background:#c5a46d}
+.kpi b{font-size:27px;letter-spacing:-.035em;color:#253545}
+.btn,button.btn{border-radius:10px;box-shadow:none;font-weight:650}
+.btn{background:#496b83}.btn:hover{background:#36576f}
+.btn.gray{background:#fff;box-shadow:inset 0 0 0 1px #dce2e8;color:#526171}
+.btn.gray:hover{background:#f6f8f9}
+.btn.green{background:#4e846d}.btn.red{background:#b85d58}
+input,select,textarea{border-color:#dce2e8;border-radius:9px}
+input:focus,select:focus,textarea:focus{border-color:#8aa3b5}
+.msg{box-shadow:none;border:1px solid #dce7ed;border-left:3px solid var(--pri)}
+@media(max-width:800px){.sidebar{top:60px;height:calc(100vh - 60px)}main{padding:16px 13px}.top{padding:0 12px}}
 </style></head><body class="{% block bodyclass %}{% endblock %}">
-{% if user.is_authenticated %}<div class="top">{% if can_manage_company %}<button type="button" class="burger" id="burger" aria-label="Меню">☰</button>{% endif %}<b>🔧 {{ company_name|default:"АвтоЗапас" }}</b>
+{% if user.is_authenticated %}<div class="top">{% if can_manage_company %}<button type="button" class="burger" id="burger" aria-label="Меню">☰</button>{% endif %}<b class="brand-lockup"><span class="brand-mark">K</span><span>Kramo</span><small>{{ company_name|default:"Магазин" }}</small></b>
 {% if not can_manage_company %}<div class="nav">{% for label, name in cashier_nav %}{% url name as href %}<a href="{{ href }}" class="{% if cur_url == name %}on{% endif %}">{{ label }}</a>{% endfor %}</div>{% endif %}
 <span class="sp"></span>{% if can_manage_company %}{% for r in rates_chip %}<a href="{% url 'rates' %}" class="rate" title="Курс НБУ / ваш курс. Натисніть, щоб змінити{% if r.stale %}. Курс застарів!{% endif %}" style="font-weight:600;{% if r.stale %}color:#ffd27a{% endif %}">{{ r.code }} {{ r.rate|floatformat:2 }}{% if r.stale %} ⚠{% endif %}</a>{% endfor %}{% endif %}<span class="who"><i>{{ user.username|slice:":1"|upper }}</i><span>{{ user.username }}</span></span>
 <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Вийти</button></form></div>{% endif %}
-<div class="shell">{% if can_manage_company %}<nav class="sidebar" id="sidebar">
+<div class="shell">{% if can_manage_company %}<nav class="sidebar" id="sidebar"><div class="sidebar-brand"><span>K</span><div><b>Kramo</b><small>{{ company_name|default:"Магазин" }}</small></div></div>
 {% for g in nav_groups %}{% if g.single %}<a class="solo {% if g.items.0.active %}on{% endif %}" href="{% url g.items.0.name %}"><span class="ic">{{ g.icon }}</span>{{ g.items.0.label }}</a>
 {% else %}<div class="grp {% if g.has_active %}open act{% endif %}" data-g="{{ g.title }}"><button type="button" class="gh"><span class="ic">{{ g.icon }}</span><span>{{ g.title }}</span><i>▸</i></button>
 <div class="gb">{% for it in g.items %}{% url it.name as href %}<a href="{{ href }}" class="{% if it.active %}on{% endif %}">{{ it.label }}</a>{% endfor %}</div></div>{% endif %}{% endfor %}
