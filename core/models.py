@@ -800,6 +800,7 @@ class CompanySettings(models.Model):
                                          choices=[("html", "Браузерний друк (HTML)"), ("pdf", "Відкрити PDF")])
     vat_rate = models.DecimalField("Ставка ПДВ, % (0 — без ПДВ)", max_digits=5, decimal_places=2, default=0)
     pickup_days = models.PositiveIntegerField("Днів на забір товару клієнтом (відлік)", default=14)
+    theme_config = models.JSONField("Налаштування дизайну", default=dict, blank=True)
 
     class Meta:
         verbose_name = "Налаштування фірми"
