@@ -2,9 +2,9 @@
   <id>KramoLocalCRM</id>
   <name>Kramo CRM</name>
   <description>Kramo local business management system</description>
-  <executable>%BASE%\runtime\python.exe</executable>
+  <executable>__PYTHON_EXE__</executable>
   <arguments>-m waitress --listen=127.0.0.1:8000 --threads=8 config.wsgi:application</arguments>
-  <workingdirectory>%BASE%\app</workingdirectory>
+  <workingdirectory>__APP_DIR__</workingdirectory>
   <startmode>Automatic</startmode>
   <stoptimeout>30sec</stoptimeout>
   <onfailure action="restart" delay="5 sec"/>
