@@ -400,6 +400,64 @@ class SupplierCompensationTests(TestCase):
         self.assertEqual(response.context["account_totals"]["debt"], Decimal("0.00"))
         self.assertEqual(response.context["account_totals"]["supplier_credit"], Decimal("200.00"))
 
+    def test_supplier_credit_transfer_uses_cash_bank_compensations_and_existing_transfers(self):
+        account = BankAccount.objects.create(
+            company=self.company, bank_name="Credit transfer bank",
+            iban="UA123456789012345678901234567",
+        )
+        # The source document has a 200 UAH bank refund in addition to its
+        # 200 UAH payment, so it has 200 UAH of transferable supplier credit.
+        SettlementPayment.objects.create(
+            company=self.company, purchase=self.purchase, amount=Decimal("200.00"),
+            payment_method="bank", created_by=self.owner,
+        )
+        self.post_compensation({
+            "kind": "bank", "amount": "200.00", "bank_account": str(account.pk),
+            "note": "Банківське повернення для заліку",
+        })
+
+        target = Purchase.objects.create(
+            company=self.company, supplier=self.supplier, user=self.owner,
+            total=Decimal("100.00"),
+        )
+        target_item = PurchaseItem.objects.create(
+            company=self.company, purchase=target, product=self.product,
+            quantity=Decimal("1.000"), cost_price=Decimal("100.00"),
+        )
+        target_return = SupplierReturn.objects.create(
+            company=self.company, purchase_item=target_item, supplier=self.supplier,
+            quantity=Decimal("1.000"), unit_cost=Decimal("100.00"),
+            compensation_type="refund", reason="Часткове повернення цільової закупівлі",
+            completed_at=timezone.now(), created_by=self.owner,
+        )
+        self.client.post(
+            reverse("supplier_return_compensate", args=[target_return.pk]),
+            {"kind": "bank", "amount": "20.00", "bank_account": str(account.pk)},
+        )
+
+        rejected = self.client.post(
+            reverse("supplier_credit_apply", args=[target.pk]),
+            {"source_purchase": str(self.purchase.pk), "amount": "80.01"},
+        )
+        self.assertRedirects(rejected, reverse("purchase_detail", args=[target.pk]))
+        self.assertFalse(SupplierCreditApplication.objects.filter(
+            source_purchase=self.purchase, target_purchase=target
+        ).exists())
+
+        accepted = self.client.post(
+            reverse("supplier_credit_apply", args=[target.pk]),
+            {"source_purchase": str(self.purchase.pk), "amount": "80.00"},
+        )
+        self.assertRedirects(accepted, reverse("purchase_detail", args=[target.pk]))
+        application = SupplierCreditApplication.objects.get(
+            source_purchase=self.purchase, target_purchase=target
+        )
+        self.assertEqual(application.amount, Decimal("80.00"))
+
+        from core.settlement_views import _balance_for
+        self.assertEqual(_balance_for(self.purchase), Decimal("120.00"))
+        self.assertEqual(_balance_for(target), Decimal("0.00"))
+
     def test_supplier_credit_transfer_reduces_target_debt_and_consumes_source_credit(self):
         from core.settlement_views import _balance_for
 
