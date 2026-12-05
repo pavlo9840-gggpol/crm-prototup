@@ -1191,7 +1191,7 @@ def purchase_detail(request, pk):
     payments = purchase.settlement_payments.filter(company=request.company, is_void=False)
     paid = payments.aggregate(total=Sum("amount"))["total"] or D0
     compensated = SupplierCompensation.objects.filter(
-        company=request.company, purchase=purchase, kind=SupplierCompensation.CREDIT, is_void=False
+        company=request.company, purchase=purchase, is_void=False
     ).aggregate(total=Sum("amount"))["total"] or D0
     from .models import AccountAdvance, SupplierCreditApplication
     credit_in = SupplierCreditApplication.objects.filter(company=request.company, target_purchase=purchase, is_void=False).aggregate(total=Sum("amount"))["total"] or D0
