@@ -297,6 +297,40 @@ class DesignerTest(TestCase):
         r = self.adm.get("/products/"); self.assertContains(r, 'class="grp'); self.assertContains(r, "data-g=\"Товари та склад\"")
 
 
+    def test_product_list_selection_prints_only_checked_price_tags(self):
+        from core.models import Product
+        second = Product.objects.create(company=self.company, name="Хліб", sku="BREAD", price=25, current_stock=4)
+        page = self.adm.get("/products/")
+        self.assertContains(page, 'name="ids"')
+        self.assertContains(page, f'value="{self.p.pk}"')
+        self.assertContains(page, f'value="{second.pk}"')
+        self.assertContains(page, 'id="selall"')
+        self.assertContains(page, 'name="fmt" value="pdf"')
+        printed = self.adm.get(f"/print/pricetag/?ids={self.p.pk}&template=&copies=1")
+        self.assertEqual(printed.status_code, 200)
+        self.assertContains(printed, "Кола")
+        self.assertNotContains(printed, "Хліб")
+        pdf = self.adm.get(f"/print/pricetag/?ids={self.p.pk}&fmt=pdf&copies=2")
+        self.assertEqual(pdf.status_code, 200)
+        self.assertTrue(pdf.content.startswith(b"%PDF"))
+        empty = self.adm.get("/print/pricetag/?template=&copies=1")
+        self.assertEqual(empty.status_code, 302)
+        self.assertEqual(empty.url, "/products/")
+
+    def test_inventory_overview_and_company_settings_layout_render(self):
+        inventory = self.adm.get("/inventory/")
+        self.assertEqual(inventory.status_code, 200)
+        self.assertContains(inventory, "Залишки товарів")
+        self.assertContains(inventory, "Потрібно поповнити")
+        self.assertContains(inventory, "Інвентаризація")
+        self.assertContains(inventory, "Артикул: K1")
+        settings = self.adm.get("/settings/company/")
+        self.assertEqual(settings.status_code, 200)
+        self.assertContains(settings, "Реквізити фірми")
+        self.assertContains(settings, "Банківські рахунки")
+        self.assertContains(settings, "accounts-scroll")
+
+
 class HardeningTest(DesignerTest):
     """Re-uses DesignerTest fixtures; checks fixes found during code review."""
 
