@@ -70,6 +70,21 @@ class UnifiedNavigationTests(TestCase):
         config = CompanySettings.get(self.company).theme_config
         self.assertEqual(config["palette"]["bg"], "#101820")
 
+    def test_cashier_cannot_change_company_design(self):
+        self.client.force_login(self.cashier)
+        response = self.client.get(reverse("design_settings"))
+        self.assertEqual(response.status_code, 403)
+
+    def test_theme_palette_keeps_text_contrast_and_supports_four_presets(self):
+        from core.theme_config import PRESETS, normalize_palette, _contrast
+        self.assertEqual(set(PRESETS), {"dark", "grey", "white", "mint"})
+        palette = normalize_palette({
+            "bg":"#ffffff","card":"#ffffff","side":"#ffffff",
+            "ink":"#ffffff","mute":"#eeeeee","line":"#dddddd","primary":"#ffffff",
+        })
+        self.assertGreaterEqual(_contrast(palette["ink"], palette["bg"]), 4.5)
+        self.assertGreaterEqual(_contrast(palette["mute"], palette["card"]), 3.0)
+
     def test_theme_css_only_uses_validated_color_values(self):
         from core.theme_config import theme_css_for_config
         css = theme_css_for_config({"preset":"custom","palette":{"bg":"url(javascript:alert(1))"}})
