@@ -106,7 +106,7 @@ body{background:var(--bg);color:#26343e}
 .top{background:#f0f2f3;color:var(--ink);border-bottom-color:#d8dfe3;box-shadow:0 1px 3px rgba(25,39,49,.04)}
 .top a:hover,.top button:hover{background:#e4e9ec}
 .top .who i{background:#dfe7eb;color:#36576f}
-.sidebar{background:#edf0f2;border-right-color:#d7dee2}
+.sidebar{background:var(--side);border-right-color:var(--line)}
 .sidebar-brand{border-bottom-color:#d7dee2}
 .gh{color:#4e5d68}
 .gh:hover,.sidebar a:hover{background:#e3e9ec}
@@ -128,12 +128,12 @@ input:focus,select:focus,textarea:focus{background:#fafbfb}
 @media(prefers-reduced-motion:reduce){.gb,.sidebar,.gh i{transition:none!important}}
 
 /* Dashboard cards have their own component styles; keep them on the same low-glare palette. */
-main .dash-kpi,main .dash-panel,main .dash-shortcuts a{background:#f1f3f4!important;border-color:#d9dfe3}
-main .dash-kpi.attention{background:#f3f0e9!important}
-main .dash-workflow{background:#edf1f2;border-color:#dce2e5}
-main .dash-workflow:hover{background:#e6ecef;border-color:#cbd7dd}
-main .dash-panel-head a,main .dash-kpi a{color:#536f80}
-</style></head><body class="{% block bodyclass %}{% endblock %}">
+main .dash-kpi,main .dash-panel,main .dash-shortcuts a{background:var(--card)!important;border-color:var(--line)}
+main .dash-kpi.attention{background:var(--card)!important}
+main .dash-workflow{background:var(--pri-soft);border-color:var(--line)}
+main .dash-workflow:hover{background:color-mix(in srgb,var(--pri) 16%,var(--card));border-color:var(--line)}
+main .dash-panel-head a,main .dash-kpi a{color:var(--pri)}
+</style><style id="company-theme">{{ theme_css|safe }}</style></head><body class="{% block bodyclass %}{% endblock %}">
 {% if user.is_authenticated %}<div class="top">{% if can_manage_company %}<button type="button" class="burger" id="burger" aria-label="Меню">☰</button>{% endif %}<b class="brand-lockup"><span class="brand-mark">K</span><span>Kramo</span><small>{{ company_name|default:"Магазин" }}</small></b>
 {% if not can_manage_company %}<div class="nav">{% for label, name in cashier_nav %}{% url name as href %}<a href="{{ href }}" class="{% if cur_url == name %}on{% endif %}">{{ label }}</a>{% endfor %}</div>{% endif %}
 <span class="sp"></span>{% if can_manage_company %}{% for r in rates_chip %}<a href="{% url 'rates' %}" class="rate" title="Курс НБУ / ваш курс. Натисніть, щоб змінити{% if r.stale %}. Курс застарів!{% endif %}" style="font-weight:600;{% if r.stale %}color:#ffd27a{% endif %}">{{ r.code }} {{ r.rate|floatformat:2 }}{% if r.stale %} ⚠{% endif %}</a>{% endfor %}{% endif %}<span class="who"><i>{{ user.username|slice:":1"|upper }}</i><span>{{ user.username }}</span></span>
