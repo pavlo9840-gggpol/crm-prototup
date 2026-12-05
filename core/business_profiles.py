@@ -19,6 +19,12 @@ AUTO_PARTS_PATH_PREFIXES = (
     "/pos/car/",
 )
 
+CHANNEL_INTEGRATION_PATH_PREFIXES = (
+    "/integrations/prom/",
+    "/integrations/olx/",
+    "/integrations/meta/",
+)
+
 AUTO_PARTS_PATH_PATTERNS = (
     re.compile(r"^/customers/\d+/car/add/$"),
     re.compile(r"^/cars/\d+/delete/$"),
@@ -64,3 +70,8 @@ def required_profile_for_path(path):
 def profile_allows_path(business_type, path):
     required = required_profile_for_path(path)
     return required is None or business_type == required
+
+
+def profile_allows_channel_integrations(business_type):
+    """Marketplace/social integrations are excluded from grocery profile."""
+    return business_type != "grocery"
