@@ -91,6 +91,9 @@ class UnifiedNavigationTests(TestCase):
         css = theme_css_for_config({"preset":"custom","palette":{"bg":"url(javascript:alert(1))"}})
         self.assertIn("--bg:#e9edef", css)
         self.assertNotIn("javascript", css)
+        self.assertIn(".pos-drawer", css)
+        self.assertIn(".product-row", css)
+        self.assertIn(".dash-workflow", css)
 
     def test_staff_dashboard_renders_integrated_workspaces(self):
         self.client.force_login(self.staff)
