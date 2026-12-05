@@ -158,6 +158,7 @@ urlpatterns = [
     path("shift/", v.shift_view, name="shift"),
     path("drawer/", v.drawer_view, name="drawer"),
     path("settings/", v.settings_home, name="settings_home"),
+    path("settings/design/", v.design_settings, name="design_settings"),
     path("settings/company/", v.company_settings, name="company_settings"),
     path("settings/business-profile/", v.business_profile, name="business_profile"),
     path("sales/<int:pk>/print/", d.sale_print, name="sale_print"),
