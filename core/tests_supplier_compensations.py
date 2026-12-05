@@ -496,6 +496,27 @@ class SupplierCompensationTests(TestCase):
         self.assertEqual(settlements.status_code, 200)
         self.assertEqual(settlements.context["supplier_total"], Decimal("0.00"))
 
+        # Voiding a transfer must restore the source credit and reopen only
+        # the debt on the corresponding target document.
+        voided = self.client.post(
+            reverse("supplier_credit_application_void", args=[application.pk]),
+            {"reason": "Перевірка відновлення кредиту"},
+        )
+        self.assertRedirects(voided, reverse("purchase_detail", args=[target.pk]))
+        application.refresh_from_db()
+        self.assertTrue(application.is_void)
+        self.assertEqual(_balance_for(self.purchase), Decimal("0.00"))
+        self.assertEqual(_balance_for(target), Decimal("80.00"))
+        self.assertEqual(_balance_for(target_two), Decimal("0.00"))
+
+        account_after_void = self.client.get(reverse("supplier_account", args=[self.supplier.pk]))
+        self.assertEqual(account_after_void.context["account_totals"]["supplier_credit"], Decimal("100.00"))
+        report_after_void = self.client.get(reverse("supplier_balances_report"))
+        self.assertEqual(report_after_void.context["totals"]["debt"], Decimal("80.00"))
+        self.assertEqual(report_after_void.context["totals"]["credit"], Decimal("100.00"))
+        settlements_after_void = self.client.get(reverse("settlements_home"))
+        self.assertEqual(settlements_after_void.context["supplier_total"], Decimal("80.00"))
+
     def test_supplier_credit_transfer_reduces_target_debt_and_consumes_source_credit(self):
         from core.settlement_views import _balance_for
 
