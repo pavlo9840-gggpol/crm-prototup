@@ -294,7 +294,7 @@ class DesignerTest(TestCase):
         for url in ("/sales/", "/purchases/", "/products/", "/inventory/", "/inventory/movements/", "/inventory/adjustments/"):
             r = self.adm.get(url); self.assertEqual(r.status_code, 200, url)
         self.assertContains(self.adm.get("/products/"), "Друк вибраних")
-        r = self.adm.get("/products/"); self.assertContains(r, 'class="grp'); self.assertContains(r, "data-g=\"Склад\"")
+        r = self.adm.get("/products/"); self.assertContains(r, 'class="grp'); self.assertContains(r, "data-g=\"Товари та склад\"")
 
 
 class HardeningTest(DesignerTest):
