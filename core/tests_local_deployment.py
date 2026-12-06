@@ -1268,3 +1268,33 @@ class WindowsUpdaterTests(SimpleTestCase):
         self.assertLess(switch, migrate)
         self.assertLess(migrate, health)
         self.assertIn("не пройшла локальний HTTP health-check", script)
+
+
+class WindowsDesktopUpdateFeedTests(SimpleTestCase):
+    def test_desktop_exposes_only_https_stable_feed_updates(self):
+        desktop = ROOT / "deploy" / "windows" / "desktop" / "Program.cs"
+        source = desktop.read_text(encoding="utf-8")
+        self.assertIn("CheckForUpdatesAsync(false)", source)
+        self.assertIn("6 * 60 * 60 * 1000", source)
+        self.assertIn("Перевірити оновлення", source)
+        self.assertIn("Завантажити та встановити", source)
+        self.assertIn("Пізніше", source)
+        self.assertIn('feed.channel != "stable"', source)
+        self.assertIn("Uri.UriSchemeHttps", source)
+        self.assertIn("package_sha256", source)
+        self.assertIn("SHA256.HashDataAsync", source)
+        self.assertIn("ExtractSafe", source)
+        self.assertIn('Verb = "runas"', source)
+        self.assertIn("ReadInstalledSequence", source)
+
+    def test_updater_feed_configuration_is_persisted_and_not_overwritten(self):
+        config_path = ROOT / "deploy" / "windows" / "update-config.json"
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        self.assertEqual(set(config), {"feed_url", "public_key"})
+        install = (ROOT / "deploy" / "windows" / "install.ps1").read_text(encoding="utf-8")
+        build = (ROOT / "deploy" / "windows" / "build.ps1").read_text(encoding="utf-8")
+        updater = (ROOT / "deploy" / "windows" / "update.ps1").read_text(encoding="utf-8")
+        self.assertIn("update-config.json", build)
+        self.assertIn("if(-not(Test-Path -LiteralPath $UpdateConfig))", install)
+        self.assertIn("updater.json", updater)
+        self.assertIn("AUTOZAPAZ_RELEASE_PUBLIC_KEY", updater)
