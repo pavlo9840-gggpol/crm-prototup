@@ -1,0 +1,246 @@
+[CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='High')]
+param(
+    [Parameter(Mandatory=$true)][string]$ReleaseDirectory,
+    [switch]$Force
+)
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+
+$ServiceName = 'KramoLocalCRM'
+$InstallRoot = Split-Path -Parent $PSScriptRoot
+$DataRoot = Join-Path $env:ProgramData 'Kramo'
+$EnvFile = Join-Path $DataRoot 'kramo.env'
+$BackupRoot = Join-Path $DataRoot 'backups'
+$StateRoot = Join-Path $DataRoot 'updates'
+$Python = Join-Path $InstallRoot 'runtime\python.exe'
+$CurrentApp = Join-Path $InstallRoot 'app'
+$CurrentRuntime = Join-Path $InstallRoot 'runtime'
+$CurrentDesktop = Join-Path $InstallRoot 'desktop'
+$Release = (Resolve-Path -LiteralPath $ReleaseDirectory).Path
+$Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$UpdateLog = Join-Path (Join-Path $DataRoot 'logs') "update-$Stamp.log"
+$StateFile = Join-Path $StateRoot 'update-state.json'
+$BackupPath = $null
+$RestoreDirectory = Join-Path $StateRoot "restore-$Stamp"
+$OldPaths = @{}
+$NewPaths = @{}
+$ServiceWasRunning = $false
+$Switched = $false
+
+function Stop-WithError([string]$Message) { throw "Оновлення Kramo зупинено: $Message" }
+function Write-UpdateLog([string]$Message) {
+    $line = "[$(Get-Date -Format o)] $Message"
+    Write-Host $line
+    Add-Content -LiteralPath $UpdateLog -Value $line -Encoding UTF8
+}
+function Import-KramoEnvironment {
+    if (-not (Test-Path -LiteralPath $EnvFile -PathType Leaf)) { Stop-WithError "Не знайдено конфігурацію $EnvFile." }
+    foreach ($line in Get-Content -LiteralPath $EnvFile) {
+        if ($line -match '^([A-Z0-9_]+)=(.*)$') {
+            [Environment]::SetEnvironmentVariable($Matches[1], $Matches[2], 'Process')
+        }
+    }
+    if (-not $env:AUTOZAPAZ_DATA_DIR -or -not $env:AUTOZAPAZ_BACKUP_DIR) {
+        Stop-WithError 'У конфігурації відсутні шляхи постійних даних або резервних копій.'
+    }
+}
+function Test-LocalHealth {
+    for ($attempt = 0; $attempt -lt 30; $attempt++) {
+        try {
+            $response = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/login/' -UseBasicParsing -TimeoutSec 3
+            if ($response.StatusCode -ge 200 -and $response.StatusCode -lt 400) { return $true }
+        } catch { Start-Sleep -Seconds 2 }
+    }
+    return $false
+}
+function Invoke-BackupRestore([string]$Archive, [string]$Target) {
+    & $Python (Join-Path $CurrentApp 'manage.py') restore_backup $Archive $Target --apply
+    if ($LASTEXITCODE -ne 0) { Stop-WithError 'Не вдалося розпакувати перевірену резервну копію в ізольований каталог.' }
+}
+function Restore-CustomerData {
+    if (-not $BackupPath -or -not (Test-Path -LiteralPath $BackupPath -PathType Leaf)) {
+        Stop-WithError 'Немає перевіреної резервної копії для відновлення.'
+    }
+    if (Test-Path -LiteralPath $RestoreDirectory) { Stop-WithError 'Каталог відновлення вже існує; автоматичний перезапис заборонено.' }
+    Invoke-BackupRestore $BackupPath $RestoreDirectory
+    $LiveData = $env:AUTOZAPAZ_DATA_DIR
+    $LiveDatabase = Join-Path $LiveData 'db.sqlite3'
+    $RestoredDatabase = Join-Path $RestoreDirectory 'db.sqlite3'
+    if (-not (Test-Path -LiteralPath $RestoredDatabase -PathType Leaf)) {
+        Stop-WithError 'У резервній копії після перевірки не знайдено SQLite.'
+    }
+    if (Test-Path -LiteralPath $LiveDatabase) {
+        Move-Item -LiteralPath $LiveDatabase -Destination "$LiveDatabase.failed-$Stamp"
+    }
+    foreach ($suffix in @('-wal','-shm')) {
+        $sidecar = "$LiveDatabase$suffix"
+        if (Test-Path -LiteralPath $sidecar) { Move-Item -LiteralPath $sidecar -Destination "$sidecar.failed-$Stamp" }
+    }
+    Copy-Item -LiteralPath $RestoredDatabase -Destination "$LiveDatabase.restore-$Stamp"
+    Move-Item -LiteralPath "$LiveDatabase.restore-$Stamp" -Destination $LiveDatabase
+    $LiveMedia = Join-Path $LiveData 'media'
+    $RestoredMedia = Join-Path $RestoreDirectory 'media'
+    if (Test-Path -LiteralPath $LiveMedia) { Move-Item -LiteralPath $LiveMedia -Destination "$LiveMedia.failed-$Stamp" }
+    if (Test-Path -LiteralPath $RestoredMedia) {
+        Move-Item -LiteralPath $RestoredMedia -Destination $LiveMedia
+    } else {
+        New-Item -ItemType Directory -Path $LiveMedia | Out-Null
+    }
+}
+function Restore-ProgramFiles {
+    foreach ($name in @('app','runtime','desktop')) {
+        $live = Join-Path $InstallRoot $name
+        $old = $OldPaths[$name]
+        if ($old -and (Test-Path -LiteralPath $old)) {
+            if (Test-Path -LiteralPath $live) {
+                $failed = "$live.failed-$Stamp"
+                if (Test-Path -LiteralPath $failed) { Stop-WithError "Шлях для збереження невдалої версії зайнятий: $failed" }
+                Move-Item -LiteralPath $live -Destination $failed
+            }
+            Move-Item -LiteralPath $old -Destination $live
+        }
+    }
+}
+try {
+    New-Item -ItemType Directory -Force -Path (Join-Path $DataRoot 'logs'),$StateRoot,$BackupRoot | Out-Null
+    Start-Transcript -Path $UpdateLog -Append | Out-Null
+    $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
+    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        Stop-WithError 'Запустіть updater від імені адміністратора.'
+    }
+    if (Test-Path -LiteralPath $StateFile) {
+        Stop-WithError "Знайдено незавершене оновлення ($StateFile). Потрібна діагностика; повторний запуск заблоковано."
+    }
+    Import-KramoEnvironment
+    if (-not (Test-Path -LiteralPath $Release -PathType Container)) { Stop-WithError 'Каталог релізу не знайдено.' }
+    foreach ($required in @('app','runtime','desktop')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $Release $required) -PathType Container)) {
+            Stop-WithError "У пакеті відсутній каталог $required."
+        }
+    }
+    if (-not (Test-Path -LiteralPath (Join-Path $Release 'app\manage.py')) -or
+        -not (Test-Path -LiteralPath (Join-Path $Release 'runtime\python.exe'))) {
+        Stop-WithError 'Структура пакета Kramo некоректна.'
+    }
+    $Verifier = Join-Path $CurrentApp 'scripts\verify_release.py'
+    if (-not (Test-Path -LiteralPath $Verifier -PathType Leaf)) { Stop-WithError 'Не знайдено довірений verifier із поточної інсталяції.' }
+    if (-not $env:AUTOZAPAZ_RELEASE_PUBLIC_KEY) { Stop-WithError 'Не задано AUTOZAPAZ_RELEASE_PUBLIC_KEY.' }
+
+    $CurrentSequenceText = & $Python $Verifier --release $CurrentApp --public-key $env:AUTOZAPAZ_RELEASE_PUBLIC_KEY --print-sequence
+    if ($LASTEXITCODE -ne 0 -or "$CurrentSequenceText" -notmatch '^\d+$') {
+        Stop-WithError 'Поточна версія не має чинного підписаного маніфесту. Потрібна базова підписана інсталяція.'
+    }
+    $CurrentSequence = [long]$CurrentSequenceText
+    $NewSequenceText = & $Python $Verifier --release (Join-Path $Release 'app') --public-key $env:AUTOZAPAZ_RELEASE_PUBLIC_KEY --print-sequence
+    if ($LASTEXITCODE -ne 0 -or "$NewSequenceText" -notmatch '^\d+$') {
+        Stop-WithError 'Новий реліз не має чинного підписаного маніфесту.'
+    }
+    $NewSequence = [long]$NewSequenceText
+    if ($NewSequence -le $CurrentSequence) { Stop-WithError 'Реліз не новіший за встановлений або повторює попередню послідовність.' }
+    $VersionOutput = & $Python $Verifier --release (Join-Path $Release 'app') --public-key $env:AUTOZAPAZ_RELEASE_PUBLIC_KEY --minimum-sequence ($CurrentSequence + 1)
+    if ($LASTEXITCODE -ne 0) { Stop-WithError 'Перевірка підпису, SHA-256 або послідовності нового релізу не пройдена.' }
+    Write-UpdateLog "Перевірено підписаний stable-реліз: $VersionOutput; sequence=$NewSequence."
+
+    $service = Get-Service -Name $ServiceName -ErrorAction Stop
+    $ServiceWasRunning = $service.Status -eq 'Running'
+    if (-not $Force) {
+        $answer = Read-Host "Доступне стабільне оновлення Kramo ($VersionOutput). Встановити зараз? Введіть ТАК для підтвердження"
+        if ($answer -cne 'ТАК') {
+            Write-UpdateLog 'Клієнт відклав оновлення; жодні файли та дані не змінено.'
+            return
+        }
+    }
+    if (-not $PSCmdlet.ShouldProcess($InstallRoot, "Встановити підписаний стабільний реліз $VersionOutput")) { return }
+
+    $backupCommand = "from core.admin_tools import save_backup; print(save_backup())"
+    $backupOutput = & $Python (Join-Path $CurrentApp 'manage.py') shell -c $backupCommand
+    if ($LASTEXITCODE -ne 0) { Stop-WithError 'Створення резервної копії завершилося помилкою.' }
+    $BackupPath = ($backupOutput | Where-Object { "$_" -match '\.zip$' } | Select-Object -Last 1)
+    if (-not $BackupPath -or -not (Test-Path -LiteralPath $BackupPath -PathType Leaf)) {
+        Stop-WithError 'Команда резервного копіювання не повернула шлях до ZIP.'
+    }
+    & $Python (Join-Path $CurrentApp 'manage.py') verify_backup $BackupPath
+    if ($LASTEXITCODE -ne 0) { Stop-WithError 'Резервна копія не пройшла перевірку; оновлення скасовано.' }
+    Write-UpdateLog "Резервну копію створено та перевірено: $BackupPath"
+
+    $state = [ordered]@{
+        version = 1; phase = 'backup_verified'; created_at = (Get-Date).ToString('o')
+        backup = $BackupPath; old_sequence = $CurrentSequence; new_sequence = $NewSequence
+        release = $Release; install_root = $InstallRoot
+    }
+    $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StateFile -Encoding UTF8
+    $service = Get-Service -Name $ServiceName
+    if ($service.Status -eq 'Running') {
+        Stop-Service -Name $ServiceName -Force
+        (Get-Service -Name $ServiceName).WaitForStatus('Stopped',[TimeSpan]::FromSeconds(45))
+    }
+
+    foreach ($name in @('app','runtime','desktop')) {
+        $live = Join-Path $InstallRoot $name
+        $new = Join-Path $Release $name
+        $old = Join-Path $StateRoot "$name.previous-$Stamp"
+        if (-not (Test-Path -LiteralPath $live -PathType Container)) { Stop-WithError "Поточний каталог $name відсутній." }
+        Copy-Item -LiteralPath $live -Destination $old -Recurse
+        $OldPaths[$name] = $old
+        $stage = Join-Path $InstallRoot "$name.next-$Stamp"
+        if (Test-Path -LiteralPath $stage) { Stop-WithError "Тимчасовий каталог зайнятий: $stage" }
+        Copy-Item -LiteralPath $new -Destination $stage -Recurse
+        $NewPaths[$name] = $stage
+    }
+    foreach ($name in @('app','runtime','desktop')) {
+        $live = Join-Path $InstallRoot $name
+        $failed = "$live.pre-update-$Stamp"
+        Move-Item -LiteralPath $live -Destination $failed
+        Move-Item -LiteralPath $NewPaths[$name] -Destination $live
+    }
+    $Switched = $true
+    $state.phase = 'files_switched'
+    $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StateFile -Encoding UTF8
+
+    $NewPython = Join-Path $CurrentRuntime 'python.exe'
+    & $NewPython $Verifier --release $CurrentApp --public-key $env:AUTOZAPAZ_RELEASE_PUBLIC_KEY
+    if ($LASTEXITCODE -ne 0) { Stop-WithError 'Після перемикання не пройшла повторна перевірка цілісності нового релізу.' }
+    & $NewPython (Join-Path $CurrentApp 'manage.py') migrate --noinput
+    if ($LASTEXITCODE -ne 0) { Stop-WithError 'Міграції завершилися помилкою.' }
+    & $NewPython (Join-Path $CurrentApp 'manage.py') check
+    if ($LASTEXITCODE -ne 0) { Stop-WithError 'Django system check не пройшов.' }
+    & $NewPython (Join-Path $CurrentApp 'manage.py') collectstatic --noinput
+    if ($LASTEXITCODE -ne 0) { Stop-WithError 'Підготовка static-файлів завершилася помилкою.' }
+    Start-Service -Name $ServiceName
+    if (-not (Test-LocalHealth)) { Stop-WithError 'Нова версія не пройшла локальний HTTP health-check.' }
+
+    $state.phase = 'healthy'
+    $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StateFile -Encoding UTF8
+    Remove-Item -LiteralPath $StateFile -Force
+    Write-UpdateLog "Оновлення до $VersionOutput успішне. Резервну копію залишено: $BackupPath"
+    Write-Host 'Kramo успішно оновлено. Резервна копія збережена.' -ForegroundColor Green
+}
+catch {
+    $failure = $_.Exception.Message
+    Write-UpdateLog "ПОМИЛКА: $failure"
+    try {
+        $service = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+        if ($service -and $service.Status -ne 'Stopped') {
+            Stop-Service -Name $ServiceName -Force
+            (Get-Service -Name $ServiceName).WaitForStatus('Stopped',[TimeSpan]::FromSeconds(45))
+        }
+        if ($Switched) {
+            Restore-ProgramFiles
+            Restore-CustomerData
+            if ($ServiceWasRunning) {
+                Start-Service -Name $ServiceName
+                if (-not (Test-LocalHealth)) { Stop-WithError 'Попередня версія не пройшла health-check після відкату.' }
+            }
+            Write-UpdateLog 'Відкат програмних файлів і даних виконано.'
+        } elseif ($ServiceWasRunning) {
+            Start-Service -Name $ServiceName
+        }
+    } catch {
+        Write-UpdateLog "КРИТИЧНО: автоматичний відкат не завершено: $($_.Exception.Message). Службу залишено зупиненою; backup=$BackupPath"
+        throw
+    }
+    throw "Оновлення скасовано. Попередню версію повернуто. Причина: $failure"
+}
+finally {
+    try { Stop-Transcript | Out-Null } catch {}
+}
