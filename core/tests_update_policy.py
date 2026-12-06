@@ -1,6 +1,14 @@
+import base64
 import json
+import tempfile
 import unittest
 from pathlib import Path
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+from scripts.sign_release import build_manifest
+from scripts.verify_release import load_signed_manifest
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,6 +51,39 @@ class UpdatePolicyTests(unittest.TestCase):
         self.assertIn("тільки `stable`", self.architecture)
         self.assertIn("явного підтвердження клієнта", self.architecture)
         self.assertIn("Windows updater ще не реалізований", self.architecture)
+
+
+    def test_release_signing_defaults_to_stable_channel(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "payload.bin").write_bytes(b"kramo stable release")
+            manifest = build_manifest(root)
+            self.assertEqual(manifest["channel"], "stable")
+
+    def test_verifier_rejects_beta_channel_even_with_valid_signature(self):
+        private_key = Ed25519PrivateKey.generate()
+        public_key = private_key.public_key().public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+        encoded_key = base64.urlsafe_b64encode(public_key).decode("ascii").rstrip("=")
+        payload = json.dumps(
+            {
+                "format_version": 2,
+                "version": "1.2.3",
+                "release_sequence": 7,
+                "channel": "beta",
+                "files": {},
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        signature = base64.urlsafe_b64encode(private_key.sign(payload)).decode("ascii").rstrip("=")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "release-manifest.json").write_bytes(payload + b"\\n")
+            (root / "release-manifest.sig").write_text(signature + "\\n", encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "only stable is accepted"):
+                load_signed_manifest(root, encoded_key)
 
     def test_windows_package_does_not_claim_updater_is_ready(self):
         self.assertIn("ще не містить клієнтського updater-а", self.windows_readme)
