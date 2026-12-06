@@ -75,7 +75,13 @@ def main():
         parser.error("--notes cannot exceed 4000 characters")
     try:
         version = verify_release(args.release, args.public_key)
-        manifest, _, sequence = load_signed_manifest(args.release, args.public_key)
+        _, _, sequence = load_signed_manifest(args.release, args.public_key)
+        if sequence < 1:
+            raise ValueError("stable feed requires a signed release sequence >= 1")
+        release_root = Path(args.release)
+        for required in ("app/manage.py", "runtime/python.exe", "desktop/Kramo.Desktop.exe", "update.ps1"):
+            if not (release_root / required).is_file():
+                raise ValueError("Windows release is missing required file: " + required)
         size, digest = safe_zip_release(args.release, args.package_output)
     except Exception as exc:
         parser.error("release validation/package failed: " + str(exc))
