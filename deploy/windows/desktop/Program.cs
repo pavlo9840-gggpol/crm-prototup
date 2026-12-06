@@ -55,6 +55,7 @@ internal sealed class MainForm : Form
     private readonly Button _laterButton = new() { Text = "Пізніше", AutoSize = true, FlatStyle = FlatStyle.Flat, Padding = new Padding(10, 5, 10, 5) };
     private readonly Button _checkButton = new() { Text = "Перевірити оновлення", AutoSize = true, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(47, 67, 94), ForeColor = Color.White, Padding = new Padding(12, 6, 12, 6) };
     private UpdateFeed? _availableUpdate;
+    private string _releasePublicKey = "";
     private bool _checkingUpdate;
     private bool _connected;
 
@@ -112,6 +113,7 @@ internal sealed class MainForm : Form
             var config = JsonSerializer.Deserialize<UpdateConfig>(await File.ReadAllTextAsync(ConfigPath));
             if (config is null || !Uri.TryCreate(config.feed_url, UriKind.Absolute, out var feedUri) || feedUri.Scheme != Uri.UriSchemeHttps || string.IsNullOrWhiteSpace(config.public_key))
             { if (manual) MessageBox.Show("Налаштування стабільного каналу оновлень неповне або некоректне.", "Оновлення Kramo", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
+            _releasePublicKey = config.public_key;
             using var request = new HttpRequestMessage(HttpMethod.Get, feedUri); request.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoCache = true };
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead); response.EnsureSuccessStatusCode();
             if (response.RequestMessage?.RequestUri is not Uri finalFeedUri || finalFeedUri.Scheme != Uri.UriSchemeHttps || !string.Equals(finalFeedUri.Host, feedUri.Host, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Перенаправлення на інший сервер оновлень заборонено.");
@@ -178,6 +180,7 @@ internal sealed class MainForm : Form
             var releaseDirectory = Path.Combine(UserUpdateRoot, "staging", $"{feed.version}-{feed.release_sequence}");
             if (Directory.Exists(releaseDirectory)) Directory.Delete(releaseDirectory, true); Directory.CreateDirectory(releaseDirectory);
             ExtractSafe(zipPath, releaseDirectory);
+            VerifyDownloadedRelease(releaseDirectory, feed);
             var updater = Path.Combine(AppContext.BaseDirectory, "..", "update.ps1"); updater = Path.GetFullPath(updater);
             if (!File.Exists(updater)) throw new FileNotFoundException("Не знайдено Windows Updater.", updater);
             var info = new ProcessStartInfo("powershell.exe") { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(updater)! };
@@ -188,6 +191,21 @@ internal sealed class MainForm : Form
         }
         catch (Exception ex) { MessageBox.Show("Не вдалося підготувати оновлення. Поточна версія Kramo не змінена.\n\n" + ex.Message, "Оновлення Kramo", MessageBoxButtons.OK, MessageBoxIcon.Error); _updateMessage.Text = $"Оновлення {feed.version} доступне. Спробуйте ще раз."; }
         finally { _updateButton.Enabled = true; _laterButton.Enabled = true; }
+    }
+
+    private void VerifyDownloadedRelease(string releaseDirectory, UpdateFeed feed)
+    {
+        var python = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "runtime", "python.exe"));
+        var verifier = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "app", "scripts", "verify_release.py"));
+        if (!File.Exists(python) || !File.Exists(verifier)) throw new FileNotFoundException("Не знайдено локальний засіб перевірки підпису релізу.");
+        var info = new ProcessStartInfo(python) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+        info.ArgumentList.Add(verifier); info.ArgumentList.Add("--release"); info.ArgumentList.Add(releaseDirectory);
+        info.ArgumentList.Add("--public-key"); info.ArgumentList.Add(_releasePublicKey);
+        info.ArgumentList.Add("--version"); info.ArgumentList.Add(feed.version);
+        info.ArgumentList.Add("--minimum-sequence"); info.ArgumentList.Add(feed.release_sequence.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        using var process = Process.Start(info) ?? throw new InvalidOperationException("Не вдалося запустити перевірку підпису пакета.");
+        var output = process.StandardOutput.ReadToEnd(); var error = process.StandardError.ReadToEnd(); process.WaitForExit(60000);
+        if (!process.HasExited || process.ExitCode != 0) throw new InvalidDataException("Пакет не відповідає підписаному релізу з каналу stable. " + error + output);
     }
 
     private static void ExtractSafe(string zipPath, string destination)
