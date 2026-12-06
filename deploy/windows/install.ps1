@@ -52,4 +52,4 @@ Push-Location $Root; try {
   throw 'Kramo service did not pass the local HTTP health check. See the service logs above or in %ProgramData%\\Kramo\\logs.'
  }
 } finally {Pop-Location}
-Write-Host 'Kramo installed. Open http://127.0.0.1:8000/ to complete first-run setup.'
+Write-Host 'Kramo installed. Launch Kramo CRM from the Start menu or desktop shortcut.'
