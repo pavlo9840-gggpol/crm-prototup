@@ -1289,6 +1289,9 @@ class WindowsDesktopUpdateFeedTests(SimpleTestCase):
         self.assertIn("ExtractSafe", source)
         self.assertIn('Verb = "runas"', source)
         self.assertIn("ReadInstalledSequence", source)
+        self.assertIn("VerifyDownloadedRelease", source)
+        self.assertIn('info.ArgumentList.Add("--version")', source)
+        self.assertIn('info.ArgumentList.Add("--minimum-sequence")', source)
 
     def test_updater_feed_configuration_is_persisted_and_not_overwritten(self):
         config_path = ROOT / "deploy" / "windows" / "update-config.json"
