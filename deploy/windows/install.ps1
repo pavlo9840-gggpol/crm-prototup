@@ -34,21 +34,29 @@ $env:DJANGO_ALLOWED_HOSTS='localhost,127.0.0.1,[::1]'
 $env:AUTOZAPAZ_DATA_DIR=Join-Path $Data 'data'
 $env:AUTOZAPAZ_BACKUP_DIR=Join-Path $Data 'backups'
 $env:AUTOZAPAZ_REQUIRE_LICENSE='0'
+function Show-KramoServiceDiagnostics {
+ Write-Host 'Kramo service status and recent logs:'
+ try { & $ServiceExe status 2>&1 | ForEach-Object { Write-Host $_ } } catch {}
+ $LogDirectory=Join-Path $Data 'logs'
+ if(Test-Path $LogDirectory){
+  Get-ChildItem -LiteralPath $LogDirectory -File | Sort-Object LastWriteTime -Descending | Select-Object -First 5 | ForEach-Object {
+   Write-Host ("--- " + $_.Name + " ---")
+   Get-Content -LiteralPath $_.FullName -Tail 60 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+  }
+ }
+}
 Push-Location $Root; try {
  & $ServiceExe install; if($LASTEXITCODE -ne 0){throw 'Windows service registration failed.'}
  & $Python (Join-Path $App 'manage.py') migrate --noinput; if($LASTEXITCODE -ne 0){throw 'Database migration failed.'}
- Start-Service -Name $ServiceName; $Ready=$false
+ try { Start-Service -Name $ServiceName -ErrorAction Stop } catch {
+  Write-Host ("Start-Service failed: " + $_.Exception.Message)
+  Show-KramoServiceDiagnostics
+  throw
+ }
+ $Ready=$false
  for($i=0;$i -lt 30;$i++){try{$Response=Invoke-WebRequest -Uri 'http://127.0.0.1:8000/login/' -UseBasicParsing -TimeoutSec 2;if($Response.StatusCode -ge 200 -and $Response.StatusCode -lt 500){$Ready=$true;break}}catch{Start-Sleep -Seconds 2}}
  if(-not $Ready){
-  Write-Host 'Kramo service did not become ready. Service status and recent logs follow:'
-  try { & $ServiceExe status 2>&1 | ForEach-Object { Write-Host $_ } } catch {}
-  $LogDirectory=Join-Path $Data 'logs'
-  if(Test-Path $LogDirectory){
-   Get-ChildItem -LiteralPath $LogDirectory -File | Sort-Object LastWriteTime -Descending | Select-Object -First 5 | ForEach-Object {
-    Write-Host ("--- " + $_.Name + " ---")
-    Get-Content -LiteralPath $_.FullName -Tail 60 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
-   }
-  }
+  Show-KramoServiceDiagnostics
   throw 'Kramo service did not pass the local HTTP health check. See the service logs above or in %ProgramData%\\Kramo\\logs.'
  }
 } finally {Pop-Location}
