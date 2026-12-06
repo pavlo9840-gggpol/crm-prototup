@@ -12,7 +12,10 @@ if(-not(Test-Path $Python) -or -not(Test-Path (Join-Path $Root 'KramoService.exe
 New-Item -ItemType Directory -Force -Path $Data,(Join-Path $Data 'data'),(Join-Path $Data 'backups'),(Join-Path $Data 'logs') | Out-Null
 $Secret=''
 if(-not(Test-Path $EnvFile)){
- $Secret=[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(64))
+ $Rng=[Security.Cryptography.RandomNumberGenerator]::Create()
+ $RandomBytes=New-Object byte[] 64
+ try { $Rng.GetBytes($RandomBytes) } finally { $Rng.Dispose() }
+ $Secret=[Convert]::ToBase64String($RandomBytes)
  @("DJANGO_SECRET_KEY=$Secret","DJANGO_DEBUG=0","DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,[::1]","AUTOZAPAZ_DATA_DIR=$(Join-Path $Data 'data')","AUTOZAPAZ_BACKUP_DIR=$(Join-Path $Data 'backups')","AUTOZAPAZ_REQUIRE_LICENSE=0","AUTOZAPAZ_SECURE_COOKIES=0") | Set-Content -Path $EnvFile -Encoding ASCII
 }
 else {
