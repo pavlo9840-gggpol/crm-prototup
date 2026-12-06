@@ -1960,9 +1960,10 @@ def inventory_movements(request):
 @company_required
 @tenant_staff_only
 def customer_list(request):
+    # Customer.total_spent is maintained by the sales workflow; do not shadow
+    # the concrete model field with an aggregate annotation.
     qs = company_queryset(Customer.objects.annotate(
         last=Max("sales__created_at", filter=Q(sales__company=request.company, sales__status="done")),
-        total_spent=Sum("sales__total", filter=Q(sales__company=request.company, sales__status="done")),
     ), request)
     q = request.GET.get("q", "").strip()
     if q:
