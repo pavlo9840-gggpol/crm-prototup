@@ -7,8 +7,8 @@
 <form class="filter" method="get">
   <label>З дати<input type="date" name="from" value="{{ request.GET.from }}"></label>
   <label>По дату<input type="date" name="to" value="{{ request.GET.to }}"></label>
-  <label>Оплата<select name="payment"><option value="">Усі способи оплати</option>{% for k,v in payments %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></label>
-  {% if user.is_staff %}<label>Касир<select name="cashier"><option value="">Усі касири</option>{% for c in cashiers %}<option value="{{ c.pk }}">{{ c.username }}</option>{% endfor %}</select></label>{% endif %}
+  <label>Оплата<select name="payment"><option value="">Усі способи оплати</option>{% for k,v in payments %}<option value="{{ k }}"{% if selected_payment == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+  {% if can_manage_company %}<label>Касир<select name="cashier"><option value="">Усі касири</option>{% for c in cashiers %}<option value="{{ c.pk }}"{% if selected_cashier == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.username }}</option>{% endfor %}</select></label>{% endif %}
   <button class="btn">Фільтрувати</button>
 </form>
 {% include "core/_gpbar.html" %}
