@@ -1264,7 +1264,7 @@ class WindowsUpdaterTests(SimpleTestCase):
         stop = script.index("Stop-Service -Name $ServiceName -Force")
         switch = script.index("$Switched = $true")
         migrate = script.index("migrate --noinput")
-        health = script.index("Test-LocalHealth")
+        health = script.index("if (-not (Test-LocalHealth))")
         self.assertLess(stop, backup)
         self.assertLess(backup, verify)
         self.assertLess(verify, switch)
