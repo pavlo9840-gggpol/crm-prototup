@@ -1557,7 +1557,9 @@ def sale_list(request):
     from .designer_views import print_bar
     return render(request, "core/sale_list.html", {
         "sales": qs.annotate(qty=Sum("items__quantity"))[:300],
-        "cashiers": get_user_model().objects.filter(staff_memberships__company=request.company, staff_memberships__is_active=True).distinct(), "payments": Sale.PAYMENTS, **print_bar("receipt", request.company)})
+        "cashiers": get_user_model().objects.filter(staff_memberships__company=request.company, staff_memberships__is_active=True).distinct(), "payments": Sale.PAYMENTS,
+        "selected_payment": request.GET.get("payment", ""), "selected_cashier": request.GET.get("cashier", ""),
+        "can_manage_company": _can_manage_company(request), **print_bar("receipt", request.company)})
 
 
 @tenant_cashier_only
