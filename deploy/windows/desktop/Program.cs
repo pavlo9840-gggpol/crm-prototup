@@ -85,14 +85,12 @@ internal sealed class MainForm : Form
         {
             Dock = DockStyle.Fill,
             ColumnCount = 1,
-            RowCount = 3,
+            RowCount = 1,
             Padding = new Padding(40),
             BackColor = _welcome.BackColor
         };
         welcomeLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        welcomeLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
-        welcomeLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        welcomeLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
+        welcomeLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var center = new Panel { Dock = DockStyle.Fill };
         var stack = new FlowLayoutPanel
         {
@@ -111,9 +109,7 @@ internal sealed class MainForm : Form
         center.Resize += (_, _) => stack.Location = new Point(
             Math.Max(0, (center.ClientSize.Width - stack.Width) / 2),
             Math.Max(0, (center.ClientSize.Height - stack.Height) / 2));
-        welcomeLayout.Controls.Add(new Panel(), 0, 0);
-        welcomeLayout.Controls.Add(center, 0, 1);
-        welcomeLayout.Controls.Add(new Panel(), 0, 2);
+        welcomeLayout.Controls.Add(center, 0, 0);
         _welcome.Controls.Add(welcomeLayout);
 
         Controls.Add(_browser);
