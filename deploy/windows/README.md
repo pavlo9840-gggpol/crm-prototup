@@ -62,3 +62,18 @@ The feed is JSON with `channel`, `version`, `release_sequence`, `package_url`, `
 The desktop checks that the feed sequence is newer than the installed signed sequence, limits package size, downloads over HTTPS, checks exact byte count and SHA-256, rejects unsafe ZIP paths/symlinks, and then starts the existing elevated updater. The PowerShell updater independently verifies the Ed25519 signature and every file digest before installation. The publisher private key must never be distributed; only the public key belongs in `update-config.json`.
 
 **Deployment limitation:** no public update hostname or publisher key has been supplied yet, so the committed template intentionally has empty values and automatic checks remain disabled until configured. The release feed hosting/publishing endpoint and an initial signed bootstrap installer are still required. The feed is currently authenticated by HTTPS; package authenticity is independently guaranteed by the signed Ed25519 release manifest.
+### Build the static stable feed and ZIP package
+
+After signing the complete staging directory with `scripts/sign_release.py`, create the exact package and `latest.json` consumed by Desktop:
+
+```powershell
+python scripts/build_update_feed.py `
+  --release deploy/windows/build/Kramo `
+  --public-key BASE64URL_ED25519_PUBLIC_KEY `
+  --package-output publish/windows/Kramo-0.2.0.zip `
+  --package-url https://YOUR-UPDATE-HOST/stable/windows-x64/Kramo-0.2.0.zip `
+  --feed-output publish/stable/windows-x64/latest.json `
+  --notes "Виправлення помилок і покращення стабільності"
+```
+
+Upload the ZIP to the exact `package_url` and publish `latest.json` at the configured `feed_url` over HTTPS. Publish the ZIP first and `latest.json` last, so clients never see a feed entry pointing to a package that is not yet available. Keep the signed release directory and private key in publisher-controlled storage.
