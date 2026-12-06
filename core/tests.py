@@ -329,6 +329,9 @@ class DesignerTest(TestCase):
         self.assertContains(settings, "Реквізити фірми")
         self.assertContains(settings, "Банківські рахунки")
         self.assertContains(settings, "accounts-scroll")
+        customers = self.adm.get("/customers/")
+        self.assertEqual(customers.status_code, 200)
+        self.assertContains(customers, "Сума покупок")
 
 
 
