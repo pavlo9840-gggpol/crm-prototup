@@ -43,3 +43,22 @@ The signing command prompts for the private-key password. Never place the privat
 Затверджена політика: клієнт отримує сповіщення та сам підтверджує встановлення; доступний лише канал `stable`, beta-канал вимкнений. Звичайне оновлення можна відкласти, воно не запускається під час активної касової операції. Спільний архітектурний контракт: [update-policy.json](../update-policy.json), детальний потік і критерії приймання: [docs/update-policy.md](../../docs/update-policy.md).
 
 Поточний Windows-пакет **ще не містить клієнтського updater-а**. Реалізація має включити перевірку стабільного маніфесту, підтвердження клієнта, підпис Ed25519/SHA-256, резервне копіювання, контрольоване перемикання версії, міграції, health-check і rollback. До завершення цих пунктів Windows оновлення не вважається готовим для production.
+
+## Desktop stable update feed
+
+The desktop shell now checks the configured stable feed on startup and every six hours, and exposes a manual **Перевірити оновлення** action. When a newer release sequence is found, it shows the version/release notes with **Завантажити та встановити** and **Пізніше** actions. It never selects beta/dev channels.
+
+Publisher configuration is packaged from `deploy/windows/update-config.json` and copied on first install to `%ProgramData%\Kramo\updates\updater.json`. Existing customer configuration is deliberately preserved during reinstall/update. Before producing a customer installer, the publisher must set:
+
+```json
+{
+  "feed_url": "https://YOUR-UPDATE-HOST/stable/windows-x64/latest.json",
+  "public_key": "BASE64URL_ED25519_PUBLIC_KEY"
+}
+```
+
+The feed is JSON with `channel`, `version`, `release_sequence`, `package_url`, `package_sha256`, `package_size`, `published_at`, and optional `notes`. `package_url` must be HTTPS and use the same host as `feed_url`; the feed must identify only `stable`. The ZIP must contain the complete signed Kramo staging directory at its root (`app/`, `runtime/`, `desktop/`, `update.ps1`, and the signed release manifest/signature).
+
+The desktop checks that the feed sequence is newer than the installed signed sequence, limits package size, downloads over HTTPS, checks exact byte count and SHA-256, rejects unsafe ZIP paths/symlinks, and then starts the existing elevated updater. The PowerShell updater independently verifies the Ed25519 signature and every file digest before installation. The publisher private key must never be distributed; only the public key belongs in `update-config.json`.
+
+**Deployment limitation:** no public update hostname or publisher key has been supplied yet, so the committed template intentionally has empty values and automatic checks remain disabled until configured. The release feed hosting/publishing endpoint and an initial signed bootstrap installer are still required. The feed is currently authenticated by HTTPS; package authenticity is independently guaranteed by the signed Ed25519 release manifest.
