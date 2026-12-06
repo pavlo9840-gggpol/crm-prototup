@@ -173,6 +173,28 @@ main pre{background:color-mix(in srgb,var(--card) 72%,var(--bg))!important;color
 .page-panel .page-actions{margin-top:14px}
 .table-wrap{max-width:100%;overflow-x:auto;border-radius:var(--r)}
 @media(max-width:700px){.page-intro{align-items:stretch;flex-direction:column}.page-actions .btn{flex:1;text-align:center}main form.filter{align-items:stretch}main form.filter>*{min-width:min(100%,150px)}}
+/* Dashboard and detailed form components use the same saved customer palette. */
+.dash-kicker,.dash-shortcuts-label,.dash-kpi-label,.dash-kpi a,.dash-finance span,.dash-panel-head a,.dash-workflow small,.dash-chart>div,.dash-chart b,.dash-critical-row small{color:var(--mute)!important}
+.dash-shortcuts a,.dash-quick a{background:var(--card)!important;border-color:var(--line)!important;color:var(--ink)!important}
+.dash-shortcuts a:hover,.dash-quick a:hover,.dash-workflow:hover{background:var(--pri-soft)!important;border-color:var(--pri)!important;color:var(--ink)!important}
+.dash-kpi,.dash-panel{background:var(--card)!important;border-color:var(--line)!important;color:var(--ink)}
+.dash-kpi strong,.dash-finance b,.dash-list-row b,.dash-critical-row b,.dash-move b{color:var(--ink)!important}
+.dash-kpi.attention{background:color-mix(in srgb,var(--warn-soft) 35%,var(--card))!important}
+.dash-workflow{background:var(--card);border-color:var(--line);color:var(--ink)}
+.dash-workflow .symbol{background:var(--pri-soft);color:var(--pri)}
+.dash-list-row,.dash-critical-row,.dash-move{border-bottom-color:var(--line)!important;color:var(--ink)}
+.dash-chart i{background:linear-gradient(180deg,var(--pri-soft),var(--pri))!important}
+.fld>label{color:var(--ink)!important}
+.chip{background:var(--card)!important;border-color:var(--line)!important;color:var(--ink)!important}
+.chip:hover{border-color:var(--pri)!important;color:var(--pri)!important}
+.chip.on{background:var(--pri)!important;border-color:var(--pri)!important;color:var(--pri-text,#fff)!important}
+.calc,.hint{background:var(--card)!important;border-color:var(--line)!important;color:var(--ink)}
+.calc.bad{background:var(--bad-soft)!important;color:var(--bad)!important}
+.offer{border-top-color:var(--line)!important;color:var(--ink)}
+.actions{background:linear-gradient(180deg,color-mix(in srgb,var(--bg) 0%,transparent),var(--bg) 34%)!important}
+main .tag[style*="#e1f5e9"]{background:var(--ok-soft)!important;color:var(--ok)!important}
+@media(max-width:760px){.dash-hero{align-items:stretch;flex-direction:column}.dash-kpi strong{font-size:21px}.dash-panel{padding:13px!important}}
+
 </style></head><body class="{% block bodyclass %}{% endblock %}">
 {% if user.is_authenticated %}<div class="top">{% if can_manage_company %}<button type="button" class="burger" id="burger" aria-label="Меню">☰</button>{% endif %}<b class="brand-lockup"><span class="brand-mark">K</span><span>Kramo</span><small>{{ company_name|default:"Магазин" }}</small></b>
 {% if not can_manage_company %}<div class="nav">{% for label, name in cashier_nav %}{% url name as href %}<a href="{{ href }}" class="{% if cur_url == name %}on{% endif %}">{{ label }}</a>{% endfor %}</div>{% endif %}
