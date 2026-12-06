@@ -332,6 +332,10 @@ class DesignerTest(TestCase):
         customers = self.adm.get("/customers/")
         self.assertEqual(customers.status_code, 200)
         self.assertContains(customers, "Сума покупок")
+        sales = self.adm.get("/sales/?payment=card")
+        self.assertEqual(sales.status_code, 200)
+        self.assertContains(sales, "Касир")
+        self.assertContains(sales, 'value="card" selected')
 
 
 
