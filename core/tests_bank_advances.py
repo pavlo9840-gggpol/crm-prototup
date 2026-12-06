@@ -1,3 +1,4 @@
+from datetime import timedelta
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -127,3 +128,43 @@ class BankAdvanceReconciliationTest(TestCase):
             BankReconciliation.objects.create(
                 company=self.company, bank_transaction=entry, account_advance=bank_advance, matched_by=self.user,
             )
+
+
+    def test_account_closing_balance_ignores_transactions_after_selected_period(self):
+        today = timezone.localdate()
+        self.account.opening_balance = Decimal("1000.00")
+        self.account.opening_balance_date = today - timedelta(days=30)
+        self.account.save(update_fields=["opening_balance", "opening_balance_date"])
+
+        BankTransaction.objects.create(
+            company=self.company, account=self.account,
+            transaction_date=today - timedelta(days=7),
+            direction=BankTransaction.INCOME, category="До періоду",
+            amount=Decimal("200.00"), created_by=self.user,
+        )
+        BankTransaction.objects.create(
+            company=self.company, account=self.account,
+            transaction_date=today - timedelta(days=2),
+            direction=BankTransaction.EXPENSE, category="У періоді",
+            amount=Decimal("50.00"), created_by=self.user,
+        )
+        BankTransaction.objects.create(
+            company=self.company, account=self.account,
+            transaction_date=today + timedelta(days=2),
+            direction=BankTransaction.INCOME, category="Майбутня операція",
+            amount=Decimal("900.00"), created_by=self.user,
+        )
+
+        response = self.client.get(
+            "/bank/",
+            {"from": (today - timedelta(days=3)).isoformat(), "to": today.isoformat()},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        balance = next(
+            row for row in response.context["balances"]
+            if row["account"].pk == self.account.pk
+        )
+        self.assertEqual(balance["opening_at_period"], Decimal("1200.00"))
+        self.assertEqual(balance["period_expense"], Decimal("50.00"))
+        self.assertEqual(balance["closing_at_period"], Decimal("1150.00"))
