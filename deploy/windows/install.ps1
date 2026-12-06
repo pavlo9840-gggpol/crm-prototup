@@ -39,6 +39,17 @@ Push-Location $Root; try {
  & $Python (Join-Path $App 'manage.py') migrate --noinput; if($LASTEXITCODE -ne 0){throw 'Database migration failed.'}
  Start-Service -Name $ServiceName; $Ready=$false
  for($i=0;$i -lt 30;$i++){try{$Response=Invoke-WebRequest -Uri 'http://127.0.0.1:8000/login/' -UseBasicParsing -TimeoutSec 2;if($Response.StatusCode -ge 200 -and $Response.StatusCode -lt 500){$Ready=$true;break}}catch{Start-Sleep -Seconds 2}}
- if(-not $Ready){throw 'Kramo service did not pass the local HTTP health check.'}
+ if(-not $Ready){
+  Write-Host 'Kramo service did not become ready. Service status and recent logs follow:'
+  try { & $ServiceExe status 2>&1 | ForEach-Object { Write-Host $_ } } catch {}
+  $LogDirectory=Join-Path $Data 'logs'
+  if(Test-Path $LogDirectory){
+   Get-ChildItem -LiteralPath $LogDirectory -File | Sort-Object LastWriteTime -Descending | Select-Object -First 5 | ForEach-Object {
+    Write-Host ("--- " + $_.Name + " ---")
+    Get-Content -LiteralPath $_.FullName -Tail 60 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+   }
+  }
+  throw 'Kramo service did not pass the local HTTP health check. See the service logs above or in %ProgramData%\\Kramo\\logs.'
+ }
 } finally {Pop-Location}
 Write-Host 'Kramo installed. Open http://127.0.0.1:8000/ to complete first-run setup.'
