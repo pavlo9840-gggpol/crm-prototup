@@ -17,7 +17,7 @@
   <thead><tr><th>Клієнт</th><th>Телефон</th><th class="n">Сума покупок</th><th>Остання покупка</th></tr></thead>
   <tbody>
   {% for c in customers %}
-    <tr><td><strong><a href="{% url 'customer_detail' c.pk %}">{{ c.name }}</a></strong><div class="muted" style="font-size:12px;margin-top:3px"><a href="{% url 'customer_account' c.pk %}">Відкрити рахунок →</a></div></td><td>{{ c.phone|default:"—" }}</td><td class="n">{{ c.total_spent|floatformat:2 }} ₴</td><td>{{ c.last|date:"d.m.Y"|default:"—" }}</td></tr>
+    <tr><td><strong><a href="{% url 'customer_detail' c.pk %}">{{ c.name }}</a></strong><div class="muted" style="font-size:12px;margin-top:3px"><a href="{% url 'customer_account' c.pk %}">Відкрити рахунок →</a></div></td><td>{{ c.phone|default:"—" }}</td><td class="n">{{ c.total_spent|default:0|floatformat:2 }} ₴</td><td>{{ c.last|date:"d.m.Y"|default:"—" }}</td></tr>
   {% empty %}
     <tr><td colspan="4" style="padding:28px;text-align:center"><strong>Клієнтів не знайдено</strong><div class="muted" style="margin-top:5px">Змініть пошуковий запит або додайте першого клієнта.</div></td></tr>
   {% endfor %}
