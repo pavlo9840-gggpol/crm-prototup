@@ -21,7 +21,7 @@ The updater:
 - requires Administrator privileges and explicit client confirmation (ТАК); declining exits without changing files;
 - verifies the Ed25519 signature, SHA-256 hashes, stable channel and monotonically increasing release sequence using the verifier from the trusted installed copy;
 - refuses unsigned initial installations, downgrade/replay, incomplete payloads and a stale update journal;
-- creates and verifies a SQLite + media backup before stopping the Windows service;
+- enters maintenance mode by stopping the local writer, then creates and verifies a consistent SQLite + media backup before modifying program files;
 - stages new app, embedded runtime and desktop files, records an update journal, runs migrations, Django checks and a local HTTP health-check;
 - on failure, stops the service, restores the previous program directories and restores database/media from the verified backup; if recovery itself fails, it leaves the service stopped and retains diagnostics and recovery material.
 
