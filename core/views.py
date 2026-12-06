@@ -1958,7 +1958,7 @@ def inventory_movements(request):
 @company_required
 @tenant_staff_only
 def customer_list(request):
-    qs = company_queryset(Customer.objects.annotate(last=Max("sales__created_at", filter=Q(sales__company=request.company, sales__status="done"))), request)
+    qs = company_queryset(Customer.objects.annotate(\n        last=Max("sales__created_at", filter=Q(sales__company=request.company, sales__status="done")),\n        total_spent=Sum("sales__total", filter=Q(sales__company=request.company, sales__status="done")),\n    ), request)
     q = request.GET.get("q", "").strip()
     if q:
         qs = qs.filter(Q(name_lc__contains=q.lower()) | Q(phone__icontains=q))
