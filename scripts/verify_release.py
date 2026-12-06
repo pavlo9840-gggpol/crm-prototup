@@ -80,6 +80,9 @@ def load_signed_manifest(root, public_key):
     format_version = manifest.get("format_version")
     if type(format_version) is not int or format_version not in (1, 2):
         raise ValueError("unsupported manifest format")
+    channel = manifest.get("channel", "stable")
+    if channel != "stable":
+        raise ValueError("unsupported release channel; only stable is accepted")
     version = manifest.get("version")
     if not isinstance(version, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", version):
         raise ValueError("invalid release version")
