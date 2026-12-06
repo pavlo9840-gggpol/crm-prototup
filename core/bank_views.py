@@ -128,7 +128,16 @@ def bank_ledger(request):
         else:
             opening_at_period = None
         if date_to >= account.opening_balance_date:
-            closing_at_period = account.opening_balance + incoming - outgoing
+            # The closing balance is the balance as of the selected end date,
+            # not the live balance including transactions entered in the future.
+            through_period_end = rows.filter(transaction_date__lte=date_to)
+            closing_income = through_period_end.filter(
+                direction=BankTransaction.INCOME
+            ).aggregate(v=Sum("amount"))["v"] or Decimal("0.00")
+            closing_expense = through_period_end.filter(
+                direction=BankTransaction.EXPENSE
+            ).aggregate(v=Sum("amount"))["v"] or Decimal("0.00")
+            closing_at_period = account.opening_balance + closing_income - closing_expense
         else:
             closing_at_period = None
         balances.append({
