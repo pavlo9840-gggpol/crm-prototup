@@ -149,6 +149,20 @@ try {
     }
     if (-not $PSCmdlet.ShouldProcess($InstallRoot, "Встановити підписаний стабільний реліз $VersionOutput")) { return }
 
+    $state = [ordered]@{
+        version = 1; phase = 'maintenance_pending'; created_at = (Get-Date).ToString('o')
+        backup = $null; old_sequence = $CurrentSequence; new_sequence = $NewSequence
+        release = $Release; install_root = $InstallRoot
+    }
+    $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StateFile -Encoding UTF8
+    $service = Get-Service -Name $ServiceName
+    if ($service.Status -eq 'Running') {
+        Stop-Service -Name $ServiceName -Force
+        (Get-Service -Name $ServiceName).WaitForStatus('Stopped',[TimeSpan]::FromSeconds(45))
+    }
+
+    # Stop the local writer before taking the snapshot so a failed migration
+    # cannot roll back sales entered after the backup was taken.
     $backupCommand = "from core.admin_tools import save_backup; print(save_backup())"
     $backupOutput = & $Python (Join-Path $CurrentApp 'manage.py') shell -c $backupCommand
     if ($LASTEXITCODE -ne 0) { Stop-WithError 'Створення резервної копії завершилося помилкою.' }
@@ -159,18 +173,9 @@ try {
     & $Python (Join-Path $CurrentApp 'manage.py') verify_backup $BackupPath
     if ($LASTEXITCODE -ne 0) { Stop-WithError 'Резервна копія не пройшла перевірку; оновлення скасовано.' }
     Write-UpdateLog "Резервну копію створено та перевірено: $BackupPath"
-
-    $state = [ordered]@{
-        version = 1; phase = 'backup_verified'; created_at = (Get-Date).ToString('o')
-        backup = $BackupPath; old_sequence = $CurrentSequence; new_sequence = $NewSequence
-        release = $Release; install_root = $InstallRoot
-    }
+    $state.backup = $BackupPath
+    $state.phase = 'backup_verified'
     $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StateFile -Encoding UTF8
-    $service = Get-Service -Name $ServiceName
-    if ($service.Status -eq 'Running') {
-        Stop-Service -Name $ServiceName -Force
-        (Get-Service -Name $ServiceName).WaitForStatus('Stopped',[TimeSpan]::FromSeconds(45))
-    }
 
     foreach ($name in @('app','runtime','desktop')) {
         $live = Join-Path $InstallRoot $name
@@ -232,6 +237,9 @@ catch {
             if (Test-Path -LiteralPath $StateFile) { Remove-Item -LiteralPath $StateFile -Force }
         } elseif ($ServiceWasRunning) {
             Start-Service -Name $ServiceName
+            if (Test-Path -LiteralPath $StateFile) { Remove-Item -LiteralPath $StateFile -Force }
+        } elseif (Test-Path -LiteralPath $StateFile) {
+            Remove-Item -LiteralPath $StateFile -Force
         }
     } catch {
         Write-UpdateLog "КРИТИЧНО: автоматичний відкат не завершено: $($_.Exception.Message). Службу залишено зупиненою; backup=$BackupPath"
