@@ -40,8 +40,9 @@ internal sealed class MainForm : Form
     private static readonly Uri AppUri = new("http://127.0.0.1:8000/");
     private static readonly string DataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Kramo");
     private static readonly string UpdateRoot = Path.Combine(DataRoot, "updates");
+    private static readonly string UserUpdateRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kramo", "updates");
     private static readonly string ConfigPath = Path.Combine(UpdateRoot, "updater.json");
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(20) };
+    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromMinutes(15) };
     private readonly WebView2 _browser = new() { Dock = DockStyle.Fill };
     private readonly System.Windows.Forms.Timer _updateTimer = new() { Interval = 6 * 60 * 60 * 1000 };
     private readonly Label _status = new() { AutoSize = false, Width = 620, Height = 100, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 12F), ForeColor = Color.FromArgb(65, 76, 91) };
@@ -113,6 +114,7 @@ internal sealed class MainForm : Form
             { if (manual) MessageBox.Show("Налаштування стабільного каналу оновлень неповне або некоректне.", "Оновлення Kramo", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }
             using var request = new HttpRequestMessage(HttpMethod.Get, feedUri); request.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoCache = true };
             using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead); response.EnsureSuccessStatusCode();
+            if (response.RequestMessage?.RequestUri is not Uri finalFeedUri || finalFeedUri.Scheme != Uri.UriSchemeHttps || !string.Equals(finalFeedUri.Host, feedUri.Host, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Перенаправлення на інший сервер оновлень заборонено.");
             if (response.Content.Headers.ContentLength is > 1024 * 1024) throw new InvalidDataException("Маніфест оновлення завеликий.");
             var json = await response.Content.ReadAsStringAsync(); if (json.Length > 1024 * 1024) throw new InvalidDataException("Маніфест оновлення завеликий.");
             var feed = JsonSerializer.Deserialize<UpdateFeed>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? throw new InvalidDataException("Порожній маніфест.");
@@ -160,11 +162,12 @@ internal sealed class MainForm : Form
         _updateButton.Enabled = false; _laterButton.Enabled = false; _updateMessage.Text = "Завантаження стабільного оновлення… Не закривайте Kramo.";
         try
         {
-            Directory.CreateDirectory(Path.Combine(UpdateRoot, "downloads"));
-            var zipPath = Path.Combine(UpdateRoot, "downloads", $"Kramo-{feed.version}-{feed.release_sequence}.zip");
+            Directory.CreateDirectory(Path.Combine(UserUpdateRoot, "downloads"));
+            var zipPath = Path.Combine(UserUpdateRoot, "downloads", $"Kramo-{feed.version}-{feed.release_sequence}.zip");
             using (var response = await _http.GetAsync(feed.package_url, HttpCompletionOption.ResponseHeadersRead))
             {
                 response.EnsureSuccessStatusCode();
+                if (response.RequestMessage?.RequestUri is not Uri finalPackageUri || finalPackageUri.Scheme != Uri.UriSchemeHttps || !string.Equals(finalPackageUri.Host, new Uri(feed.package_url).Host, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("Перенаправлення пакета на інший сервер заборонено.");
                 if (response.Content.Headers.ContentLength is long length && length != feed.package_size) throw new InvalidDataException("Розмір завантаження не відповідає маніфесту.");
                 await using var source = await response.Content.ReadAsStreamAsync(); await using var target = new FileStream(zipPath, FileMode.Create, FileAccess.Write, FileShare.None);
                 var buffer = new byte[1024 * 128]; long total = 0; int read;
@@ -172,7 +175,7 @@ internal sealed class MainForm : Form
                 if (total != feed.package_size) throw new InvalidDataException("Завантаження неповне.");
             }
             await using (var stream = File.OpenRead(zipPath)) { var hash = Convert.ToHexString(await SHA256.HashDataAsync(stream)); if (!hash.Equals(feed.package_sha256, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("SHA-256 пакета не збігається. Файл відхилено."); }
-            var releaseDirectory = Path.Combine(UpdateRoot, "staging", $"{feed.version}-{feed.release_sequence}");
+            var releaseDirectory = Path.Combine(UserUpdateRoot, "staging", $"{feed.version}-{feed.release_sequence}");
             if (Directory.Exists(releaseDirectory)) Directory.Delete(releaseDirectory, true); Directory.CreateDirectory(releaseDirectory);
             ExtractSafe(zipPath, releaseDirectory);
             var updater = Path.Combine(AppContext.BaseDirectory, "..", "update.ps1"); updater = Path.GetFullPath(updater);
