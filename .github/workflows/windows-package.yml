@@ -31,7 +31,7 @@ jobs:
           if ($Errors.Count -gt 0) { $Errors | Format-List | Out-String | Write-Error }
       - name: Stage bundled runtime
         shell: pwsh
-        run: ./deploy/windows/build.ps1 -AppVersion '0.1.4'
+        run: ./deploy/windows/build.ps1 -AppVersion '0.1.5'
       - name: Compile installer
         shell: pwsh
         run: |
