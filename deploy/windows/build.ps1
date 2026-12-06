@@ -29,6 +29,12 @@ Copy-Item (Join-Path $RepoRoot 'deploy\windows\Kramo.iss') $Tools
 if($LASTEXITCODE -ne 0){throw 'collectstatic failed in bundled runtime.'}
 & (Join-Path $Runtime 'python.exe') -c "import django,waitress,cryptography; print('Bundled runtime imports OK')"
 if($LASTEXITCODE -ne 0){throw 'Bundled runtime smoke test failed.'}
+$DesktopOutput=Join-Path $Stage 'desktop'
+New-Item -ItemType Directory -Force -Path $DesktopOutput | Out-Null
+$DesktopProject=Join-Path $PSScriptRoot 'desktop\Kramo.Desktop.csproj'
+& dotnet publish $DesktopProject --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false --output $DesktopOutput
+if($LASTEXITCODE -ne 0){throw 'Kramo desktop shell publish failed.'}
+if(-not(Test-Path (Join-Path $DesktopOutput 'Kramo.Desktop.exe'))){throw 'Kramo desktop executable was not produced.'}
 $WinSW=Join-Path $Stage 'KramoService.exe'
 Invoke-WebRequest -Uri "https://github.com/winsw/winsw/releases/download/$WinSWVersion/WinSW-x64.exe" -OutFile $WinSW
 if((Get-Item $WinSW).Length -lt 100000){throw 'Downloaded WinSW binary is unexpectedly small.'}
