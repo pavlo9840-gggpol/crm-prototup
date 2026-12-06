@@ -1,4 +1,3 @@
-[CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='High')]
 param([Parameter(Mandatory=$true)][string]$ReleaseDirectory)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -154,8 +153,6 @@ try {
         Write-UpdateLog 'Клієнт відклав оновлення; жодні файли та дані не змінено.'
         return
     }
-    if (-not $PSCmdlet.ShouldProcess($InstallRoot, "Встановити підписаний стабільний реліз $VersionOutput")) { return }
-
     $state = [ordered]@{
         version = 1; phase = 'maintenance_pending'; created_at = (Get-Date).ToString('o')
         backup = $null; old_sequence = $CurrentSequence; new_sequence = $NewSequence
