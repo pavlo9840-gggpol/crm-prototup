@@ -1298,3 +1298,16 @@ class WindowsDesktopUpdateFeedTests(SimpleTestCase):
         self.assertIn("if(-not(Test-Path -LiteralPath $UpdateConfig))", install)
         self.assertIn("updater.json", updater)
         self.assertIn("AUTOZAPAZ_RELEASE_PUBLIC_KEY", updater)
+
+
+class StableUpdateFeedPublisherTests(SimpleTestCase):
+    def test_feed_builder_uses_signed_stable_release_and_https_package_url(self):
+        script = (ROOT / "scripts" / "build_update_feed.py").read_text(encoding="utf-8")
+        self.assertIn("verify_release(args.release, args.public_key)", script)
+        self.assertIn('"channel": "stable"', script)
+        self.assertIn('"release_sequence": sequence', script)
+        self.assertIn('"package_sha256": digest', script)
+        self.assertIn('"package_size": size', script)
+        self.assertIn('parsed_url.scheme != "https"', script)
+        self.assertIn("os.replace(temporary, output)", script)
+        self.assertIn("release-manifest", (ROOT / "scripts" / "verify_release.py").read_text(encoding="utf-8"))
