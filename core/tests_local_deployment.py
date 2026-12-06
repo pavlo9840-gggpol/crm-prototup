@@ -1200,6 +1200,12 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         self.assertIn("Push-Location $ServiceHome", installer)
         self.assertIn("WinSW service registration failed", installer)
         self.assertIn("Get-Service -Name $ServiceName", installer)
+        self.assertIn("$ExistingService=Get-Service -Name $ServiceName", installer)
+        self.assertIn("if($ExistingService){", installer)
+        self.assertLess(installer.index("$ExistingService=Get-Service -Name $ServiceName"), installer.index("if($ExistingService){"))
+        self.assertLess(installer.index("if($ExistingService){"), installer.index("& $ServiceExe uninstall"))
+        self.assertIn("Start-Transcript", installer)
+
         self.assertIn("Kramo service did not pass the local HTTP health check", installer)
         self.assertIn("Start-Service -Name $ServiceName -ErrorAction Stop", installer)
         desktop_project = deploy / "desktop" / "Kramo.Desktop.csproj"
