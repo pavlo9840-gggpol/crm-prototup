@@ -26,7 +26,7 @@ Name: "{commonappdata}\Kramo\logs"; Permissions: system-full admins-full
 [Files]
 Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 [Icons]
-Name: "{group}\Kramo CRM"; Filename: "http://127.0.0.1:8000/"
+Name: "{group}\Kramo CRM"; Filename: "{app}\\desktop\\Kramo.Desktop.exe"
 Name: "{autodesktop}\Kramo CRM"; Filename: "http://127.0.0.1:8000/"; Tasks: desktopicon
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
