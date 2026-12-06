@@ -27,6 +27,8 @@
 
 /* Calm cashier workspace */
 .pos-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 14px;padding:0 2px}
+.pos-title-row{display:flex;align-items:center;gap:12px;min-width:0}
+.pos-home{white-space:nowrap;flex-shrink:0}
 .pos-heading h2{margin:0 0 3px;font-size:21px}
 .pos-heading p{margin:0;color:var(--mute);font-size:12px}
 .pos-shortcuts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
@@ -75,7 +77,7 @@
 @media(max-width:800px){.posgrid{height:auto;min-height:0;grid-template-columns:1fr}.right{min-height:240px}.pos-heading{display:block}.pos-shortcuts{justify-content:flex-start;margin-top:8px}.pos-search-row{flex-wrap:wrap}.pos-drawer{margin-left:auto}}
 @media(max-width:520px){.posgrid{display:flex;flex-direction:column}.left{min-height:620px}.right{min-height:260px}.big{font-size:30px}.pos-repeat{font-size:12px!important}}
 </style>
-<div class="pos-heading"><div><h2>Каса</h2><p>Робоче місце касира · сканування, пошук і швидка оплата</p></div><div class="pos-shortcuts"><span>F2 · товар</span><span>F4 · клієнт</span><span>F6 · повтор</span><span>F8 · відкласти</span><span>F9 · оплата</span></div></div>
+<div class="pos-heading"><div class="pos-title-row">{% if can_manage_company %}<a class="btn gray sm pos-home" href="{% url 'dashboard' %}">← Головна</a>{% endif %}<div><h2>Каса</h2><p>Робоче місце касира · сканування, пошук і швидка оплата</p></div></div><div class="pos-shortcuts"><span>F2 · товар</span><span>F4 · клієнт</span><span>F6 · повтор</span><span>F8 · відкласти</span><span>F9 · оплата</span></div></div>
 <div class="posgrid"><section class="left">
 <div class="pos-search-row"><input id="q" placeholder="Скануйте штрихкод або введіть назву · 3*код = 3 шт" autocomplete="off" autofocus><button type="button" class="btn gray sm pos-repeat" id="repeat" disabled title="Повторити останній доданий товар (F6)">↻ Повторити</button><div class="pos-drawer">У касі <b id="drw">—</b> ₴</div></div><div class="pos-hint">Після додавання позиції курсор автоматично повертається до пошуку</div>
 <div id="sugg"><div class="box" id="sbox" style="display:none"></div></div>
