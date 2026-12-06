@@ -50,7 +50,7 @@ class UpdatePolicyTests(unittest.TestCase):
     def test_architecture_defines_stable_only_and_customer_confirmation(self):
         self.assertIn("тільки `stable`", self.architecture)
         self.assertIn("явного підтвердження клієнта", self.architecture)
-        self.assertIn("Windows updater ще не реалізований", self.architecture)
+        self.assertIn("Windows updater: перший контрольований етап реалізований", self.architecture)
 
 
     def test_release_signing_defaults_to_stable_channel(self):
