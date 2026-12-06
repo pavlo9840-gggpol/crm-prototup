@@ -189,13 +189,13 @@ try {
         Copy-Item -LiteralPath $new -Destination $stage -Recurse
         $NewPaths[$name] = $stage
     }
+    $Switched = $true
     foreach ($name in @('app','runtime','desktop')) {
         $live = Join-Path $InstallRoot $name
         $failed = "$live.pre-update-$Stamp"
         Move-Item -LiteralPath $live -Destination $failed
         Move-Item -LiteralPath $NewPaths[$name] -Destination $live
     }
-    $Switched = $true
     $state.phase = 'files_switched'
     $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StateFile -Encoding UTF8
 
