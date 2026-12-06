@@ -50,7 +50,13 @@ def build_manifest(root):
             files[relative] = {"size": size, "sha256": digest}
     if not files:
         raise ValueError("release is empty")
-    return {"format_version": 2, "version": None, "release_sequence": None, "files": files}
+    return {
+        "format_version": 2,
+        "version": None,
+        "release_sequence": None,
+        "channel": "stable",
+        "files": files,
+    }
 
 
 def _same_file(left, right):
@@ -121,6 +127,10 @@ def main():
     parser.add_argument("--private-key", required=True, type=Path)
     parser.add_argument("--version", required=True)
     parser.add_argument("--sequence", required=True, type=int, help="Monotonically increasing release sequence")
+    parser.add_argument(
+        "--channel", choices=("stable",), default="stable",
+        help="Only the stable customer channel can be signed for distribution",
+    )
     args = parser.parse_args()
 
     root = args.release.resolve()
@@ -162,6 +172,7 @@ def main():
         parser.error(str(exc))
     manifest["version"] = args.version
     manifest["release_sequence"] = args.sequence
+    manifest["channel"] = args.channel
     payload = json.dumps(
         manifest, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode("utf-8")
