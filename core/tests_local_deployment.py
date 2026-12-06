@@ -1228,3 +1228,43 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         self.assertIn("__DATA_DIR__", service)
         self.assertIn("if($RemoveBusinessData)", installer)
         self.assertIn("Business data is preserved", installer)
+
+
+class WindowsUpdaterTests(SimpleTestCase):
+    def test_windows_updater_requires_confirmation_and_stable_signed_release(self):
+        deploy = ROOT / "deploy" / "windows"
+        script = (deploy / "update.ps1").read_text(encoding="utf-8")
+        build = (deploy / "build.ps1").read_text(encoding="utf-8")
+        self.assertIn("update.ps1", build)
+        self.assertIn("AUTOZAPAZ_RELEASE_PUBLIC_KEY", script)
+        self.assertIn("verify_release.py", script)
+        self.assertIn("--minimum-sequence", script)
+        self.assertIn("--print-sequence", script)
+        self.assertIn("Введіть ТАК для підтвердження", script)
+        self.assertIn("Клієнт відклав оновлення", script)
+        self.assertIn("save_backup", script)
+        self.assertIn("verify_backup", script)
+        self.assertIn("migrate --noinput", script)
+        self.assertIn("manage.py') check", script)
+        self.assertIn("Test-LocalHealth", script)
+        self.assertIn("Restore-ProgramFiles", script)
+        self.assertIn("Restore-CustomerData", script)
+        self.assertIn("update-state.json", script)
+        self.assertIn("Потрібна діагностика; повторний запуск заблоковано", script)
+        self.assertIn("stable-реліз", script)
+        self.assertNotIn("beta", script.lower())
+
+    def test_windows_updater_backs_up_before_stopping_service_and_switching_files(self):
+        script = (ROOT / "deploy" / "windows" / "update.ps1").read_text(encoding="utf-8")
+        backup = script.index("save_backup")
+        verify = script.index("verify_backup")
+        stop = script.index("Stop-Service -Name $ServiceName -Force")
+        switch = script.index("$Switched = $true")
+        migrate = script.index("migrate --noinput")
+        health = script.index("Test-LocalHealth")
+        self.assertLess(backup, verify)
+        self.assertLess(verify, stop)
+        self.assertLess(stop, switch)
+        self.assertLess(switch, migrate)
+        self.assertLess(migrate, health)
+        self.assertIn("не пройшла локальний HTTP health-check", script)
