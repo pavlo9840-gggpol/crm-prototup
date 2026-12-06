@@ -1196,6 +1196,11 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         self.assertIn("__DJANGO_SECRET_KEY__", service)
         self.assertIn("$env:AUTOZAPAZ_DATA_DIR=Join-Path $Data 'data'", installer)
         self.assertIn("Show-KramoServiceDiagnostics", installer)
+        self.assertIn("Start-Transcript", installer)
+        self.assertIn("Push-Location $ServiceHome", installer)
+        self.assertIn("WinSW service registration failed", installer)
+        self.assertIn("Get-Service -Name $ServiceName", installer)
+        self.assertIn("Kramo service did not pass the local HTTP health check", installer)
         self.assertIn("Start-Service -Name $ServiceName -ErrorAction Stop", installer)
         desktop_project = deploy / "desktop" / "Kramo.Desktop.csproj"
         desktop_program = deploy / "desktop" / "Program.cs"
