@@ -1183,15 +1183,26 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         self.assertIn("python-embed.zip", build)
         self.assertIn("python312._pth", build)
         self.assertIn("pip install", build)
-        self.assertIn("127.0.0.1:8000", service)
+        self.assertIn("manage.py serve", service)
+        self.assertIn("--host=127.0.0.1", service)
+        self.assertIn("--port=8000", service)
         self.assertIn("KramoService.exe", installer)
         self.assertIn("__DJANGO_SECRET_KEY__", service)
         self.assertIn("$env:AUTOZAPAZ_DATA_DIR=Join-Path $Data 'data'", installer)
+        desktop_project = deploy / "desktop" / "Kramo.Desktop.csproj"
+        desktop_program = deploy / "desktop" / "Program.cs"
+        self.assertTrue(desktop_project.is_file())
+        self.assertTrue(desktop_program.is_file())
+        self.assertIn("dotnet publish", build)
+        self.assertIn("Kramo.Desktop.exe", build)
+        self.assertIn('Filename: "{app}\\desktop\\Kramo.Desktop.exe"', (deploy / "Kramo.iss").read_text(encoding="utf-8"))
 
     def test_windows_service_is_not_exposed_to_lan_and_data_is_separate(self):
         service = (ROOT / "deploy" / "windows" / "service.xml").read_text(encoding="utf-8")
         installer = (ROOT / "deploy" / "windows" / "uninstall.ps1").read_text(encoding="utf-8")
-        self.assertIn("--listen=127.0.0.1:8000", service)
+        self.assertIn("manage.py serve", service)
+        self.assertIn("--host=127.0.0.1", service)
+        self.assertIn("--port=8000", service)
         self.assertIn("__DATA_DIR__", service)
         self.assertIn("if($RemoveBusinessData)", installer)
         self.assertIn("Business data is preserved", installer)
