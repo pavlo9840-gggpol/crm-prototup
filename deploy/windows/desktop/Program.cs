@@ -181,6 +181,8 @@ internal sealed class MainForm : Form
             if (Directory.Exists(releaseDirectory)) Directory.Delete(releaseDirectory, true); Directory.CreateDirectory(releaseDirectory);
             ExtractSafe(zipPath, releaseDirectory);
             VerifyDownloadedRelease(releaseDirectory, feed);
+            var readyToInstall = MessageBox.Show("Перед оновленням завершіть активні продажі, оплати, повернення та збережіть документи. Під час встановлення локальна служба Kramo буде зупинена. Продовжити?", "Підготовка до оновлення Kramo", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes;
+            if (!readyToInstall) { _updateMessage.Text = $"Оновлення {feed.version} завантажено. Ви можете встановити його пізніше."; return; }
             var updater = Path.Combine(AppContext.BaseDirectory, "..", "update.ps1"); updater = Path.GetFullPath(updater);
             if (!File.Exists(updater)) throw new FileNotFoundException("Не знайдено Windows Updater.", updater);
             var info = new ProcessStartInfo("powershell.exe") { UseShellExecute = true, Verb = "runas", WorkingDirectory = Path.GetDirectoryName(updater)! };
