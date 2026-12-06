@@ -103,6 +103,18 @@ function Restore-ProgramFiles {
             Move-Item -LiteralPath $old -Destination $live
         }
     }
+    foreach ($name in @('release-manifest.json','release-manifest.sig')) {
+        $live = Join-Path $InstallRoot $name
+        $old = $OldPaths[$name]
+        if ($old -and (Test-Path -LiteralPath $old)) {
+            if (Test-Path -LiteralPath $live) {
+                $failed = "$live.failed-$Stamp"
+                if (Test-Path -LiteralPath $failed) { Stop-WithError "Шлях для збереження невдалого маніфесту зайнятий: $failed" }
+                Move-Item -LiteralPath $live -Destination $failed
+            }
+            Move-Item -LiteralPath $old -Destination $live
+        }
+    }
 }
 try {
     New-Item -ItemType Directory -Force -Path (Join-Path $DataRoot 'logs'),$StateRoot,$BackupRoot | Out-Null
@@ -181,6 +193,17 @@ try {
     $state.phase = 'backup_verified'
     $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StateFile -Encoding UTF8
 
+    foreach ($name in @('release-manifest.json','release-manifest.sig')) {
+        $sourceManifest = Join-Path $Release $name
+        if (-not (Test-Path -LiteralPath $sourceManifest -PathType Leaf)) { Stop-WithError "У пакеті відсутній підписаний файл $name." }
+        $oldManifest = Join-Path $StateRoot "$name.previous-$Stamp"
+        Copy-Item -LiteralPath (Join-Path $InstallRoot $name) -Destination $oldManifest
+        $OldPaths[$name] = $oldManifest
+        $stagedManifest = Join-Path $InstallRoot "$name.next-$Stamp"
+        Copy-Item -LiteralPath $sourceManifest -Destination $stagedManifest
+        $NewPaths[$name] = $stagedManifest
+    }
+
     foreach ($name in @('app','runtime','desktop')) {
         $live = Join-Path $InstallRoot $name
         $new = Join-Path $Release $name
@@ -195,6 +218,12 @@ try {
     }
     $Switched = $true
     foreach ($name in @('app','runtime','desktop')) {
+        $live = Join-Path $InstallRoot $name
+        $failed = "$live.pre-update-$Stamp"
+        Move-Item -LiteralPath $live -Destination $failed
+        Move-Item -LiteralPath $NewPaths[$name] -Destination $live
+    }
+    foreach ($name in @('release-manifest.json','release-manifest.sig')) {
         $live = Join-Path $InstallRoot $name
         $failed = "$live.pre-update-$Stamp"
         Move-Item -LiteralPath $live -Destination $failed
