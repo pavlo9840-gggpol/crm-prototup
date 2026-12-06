@@ -123,21 +123,23 @@ try {
         Stop-WithError 'Структура пакета Kramo некоректна.'
     }
     $Verifier = Join-Path $CurrentApp 'scripts\verify_release.py'
+    $TrustedVerifier = Join-Path $StateRoot 'verify_release_trusted.py'
+    Copy-Item -LiteralPath $Verifier -Destination $TrustedVerifier -Force
     if (-not (Test-Path -LiteralPath $Verifier -PathType Leaf)) { Stop-WithError 'Не знайдено довірений verifier із поточної інсталяції.' }
     if (-not $env:AUTOZAPAZ_RELEASE_PUBLIC_KEY) { Stop-WithError 'Не задано AUTOZAPAZ_RELEASE_PUBLIC_KEY.' }
 
-    $CurrentSequenceText = & $Python $Verifier --release $CurrentApp --public-key $env:AUTOZAPAZ_RELEASE_PUBLIC_KEY --print-sequence
+    $CurrentSequenceText = & $Python $TrustedVerifier --release $InstallRoot --public-key $env:AUTOZAPAZ_RELEASE_PUBLIC_KEY --print-sequence
     if ($LASTEXITCODE -ne 0 -or "$CurrentSequenceText" -notmatch '^\d+$') {
         Stop-WithError 'Поточна версія не має чинного підписаного маніфесту. Потрібна базова підписана інсталяція.'
     }
     $CurrentSequence = [long]$CurrentSequenceText
-    $NewSequenceText = & $Python $Verifier --release (Join-Path $Release 'app') --public-key $env:AUTOZAPAZ_RELEASE_PUBLIC_KEY --print-sequence
+    $NewSequenceText = & $Python $TrustedVerifier --release $Release --public-key $env:AUTOZAPAZ_RELEASE_PUBLIC_KEY --print-sequence
     if ($LASTEXITCODE -ne 0 -or "$NewSequenceText" -notmatch '^\d+$') {
         Stop-WithError 'Новий реліз не має чинного підписаного маніфесту.'
     }
     $NewSequence = [long]$NewSequenceText
     if ($NewSequence -le $CurrentSequence) { Stop-WithError 'Реліз не новіший за встановлений або повторює попередню послідовність.' }
-    $VersionOutput = & $Python $Verifier --release (Join-Path $Release 'app') --public-key $env:AUTOZAPAZ_RELEASE_PUBLIC_KEY --minimum-sequence ($CurrentSequence + 1)
+    $VersionOutput = & $Python $TrustedVerifier --release $Release --public-key $env:AUTOZAPAZ_RELEASE_PUBLIC_KEY --minimum-sequence ($CurrentSequence + 1)
     if ($LASTEXITCODE -ne 0) { Stop-WithError 'Перевірка підпису, SHA-256 або послідовності нового релізу не пройдена.' }
     Write-UpdateLog "Перевірено підписаний stable-реліз: $VersionOutput; sequence=$NewSequence."
 
@@ -198,7 +200,7 @@ try {
     $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StateFile -Encoding UTF8
 
     $NewPython = Join-Path $CurrentRuntime 'python.exe'
-    & $NewPython $Verifier --release $CurrentApp --public-key $env:AUTOZAPAZ_RELEASE_PUBLIC_KEY
+    & $NewPython $TrustedVerifier --release $InstallRoot --public-key $env:AUTOZAPAZ_RELEASE_PUBLIC_KEY
     if ($LASTEXITCODE -ne 0) { Stop-WithError 'Після перемикання не пройшла повторна перевірка цілісності нового релізу.' }
     & $NewPython (Join-Path $CurrentApp 'manage.py') migrate --noinput
     if ($LASTEXITCODE -ne 0) { Stop-WithError 'Міграції завершилися помилкою.' }
@@ -232,6 +234,7 @@ catch {
                 if (-not (Test-LocalHealth)) { Stop-WithError 'Попередня версія не пройшла health-check після відкату.' }
             }
             Write-UpdateLog 'Відкат програмних файлів і даних виконано.'
+            if (Test-Path -LiteralPath $StateFile) { Remove-Item -LiteralPath $StateFile -Force }
         } elseif ($ServiceWasRunning) {
             Start-Service -Name $ServiceName
         }
