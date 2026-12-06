@@ -40,6 +40,13 @@ function Import-KramoEnvironment {
     if (-not $env:AUTOZAPAZ_DATA_DIR -or -not $env:AUTOZAPAZ_BACKUP_DIR) {
         Stop-WithError 'У конфігурації відсутні шляхи постійних даних або резервних копій.'
     }
+    $UpdaterConfig = Join-Path $DataRoot 'updates\updater.json'
+    if (-not (Test-Path -LiteralPath $UpdaterConfig -PathType Leaf)) {
+        Stop-WithError 'Не знайдено конфігурацію стабільного каналу оновлень.'
+    }
+    $UpdateSettings = Get-Content -LiteralPath $UpdaterConfig -Raw | ConvertFrom-Json
+    if (-not $UpdateSettings.public_key) { Stop-WithError 'Не налаштовано публічний ключ підпису релізів.' }
+    $env:AUTOZAPAZ_RELEASE_PUBLIC_KEY = [string]$UpdateSettings.public_key
 }
 function Test-LocalHealth {
     for ($attempt = 0; $attempt -lt 30; $attempt++) {
@@ -121,8 +128,8 @@ try {
     }
     $Verifier = Join-Path $CurrentApp 'scripts\verify_release.py'
     $TrustedVerifier = Join-Path $StateRoot 'verify_release_trusted.py'
-    Copy-Item -LiteralPath $Verifier -Destination $TrustedVerifier -Force
     if (-not (Test-Path -LiteralPath $Verifier -PathType Leaf)) { Stop-WithError 'Не знайдено довірений verifier із поточної інсталяції.' }
+    Copy-Item -LiteralPath $Verifier -Destination $TrustedVerifier -Force
     if (-not $env:AUTOZAPAZ_RELEASE_PUBLIC_KEY) { Stop-WithError 'Не задано AUTOZAPAZ_RELEASE_PUBLIC_KEY.' }
 
     $CurrentSequenceText = & $Python $TrustedVerifier --release $InstallRoot --public-key $env:AUTOZAPAZ_RELEASE_PUBLIC_KEY --print-sequence
