@@ -1173,7 +1173,7 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         deploy = ROOT / "deploy" / "windows"
         for relative in (
             "build.ps1", "service.xml", "install.ps1", "uninstall.ps1",
-            "Kramo.iss", "README.md",
+            "Kramo.iss", "README.md", "diagnose.ps1",
         ):
             with self.subTest(asset=relative):
                 self.assertTrue((deploy / relative).is_file())
@@ -1187,6 +1187,12 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         self.assertIn("--host=127.0.0.1", service)
         self.assertIn("--port=8000", service)
         self.assertIn("KramoService.exe", installer)
+        self.assertIn("diagnose.ps1", build)
+        diagnostic = (deploy / "diagnose.ps1").read_text(encoding="utf-8")
+        self.assertIn("KramoLocalCRM", diagnostic)
+        self.assertIn("Kramo-diagnostic.txt", diagnostic)
+        self.assertIn("Get-WinEvent", diagnostic)
+        self.assertIn("Waitress import", diagnostic)
         self.assertIn("__DJANGO_SECRET_KEY__", service)
         self.assertIn("$env:AUTOZAPAZ_DATA_DIR=Join-Path $Data 'data'", installer)
         self.assertIn("Show-KramoServiceDiagnostics", installer)
