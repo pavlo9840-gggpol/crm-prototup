@@ -1,13 +1,10 @@
 [CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='High')]
-param(
-    [Parameter(Mandatory=$true)][string]$ReleaseDirectory,
-    [switch]$Force
-)
+param([Parameter(Mandatory=$true)][string]$ReleaseDirectory)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $ServiceName = 'KramoLocalCRM'
-$InstallRoot = Split-Path -Parent $PSScriptRoot
+$InstallRoot = $PSScriptRoot
 $DataRoot = Join-Path $env:ProgramData 'Kramo'
 $EnvFile = Join-Path $DataRoot 'kramo.env'
 $BackupRoot = Join-Path $DataRoot 'backups'
@@ -145,12 +142,10 @@ try {
 
     $service = Get-Service -Name $ServiceName -ErrorAction Stop
     $ServiceWasRunning = $service.Status -eq 'Running'
-    if (-not $Force) {
-        $answer = Read-Host "Доступне стабільне оновлення Kramo ($VersionOutput). Встановити зараз? Введіть ТАК для підтвердження"
-        if ($answer -cne 'ТАК') {
-            Write-UpdateLog 'Клієнт відклав оновлення; жодні файли та дані не змінено.'
-            return
-        }
+    $answer = Read-Host "Доступне стабільне оновлення Kramo ($VersionOutput). Встановити зараз? Введіть ТАК для підтвердження"
+    if ($answer -cne 'ТАК') {
+        Write-UpdateLog 'Клієнт відклав оновлення; жодні файли та дані не змінено.'
+        return
     }
     if (-not $PSCmdlet.ShouldProcess($InstallRoot, "Встановити підписаний стабільний реліз $VersionOutput")) { return }
 
