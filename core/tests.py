@@ -340,7 +340,7 @@ class DesignerTest(TestCase):
             not_found = self.adm.get("/__kramo_page_that_does_not_exist__/")
             self.assertEqual(not_found.status_code, 404)
             self.assertContains(not_found, "Такої сторінки немає", status_code=404)
-            self.assertContains(not_found, "Kramo")
+            self.assertContains(not_found, "Kramo", status_code=404)
             forbidden = self.cs.get("/settings/company/")
             self.assertEqual(forbidden.status_code, 403)
             self.assertContains(forbidden, "Недостатньо прав доступу", status_code=403)
