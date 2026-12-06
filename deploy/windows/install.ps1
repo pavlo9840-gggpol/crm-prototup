@@ -31,13 +31,14 @@ $Acl=Get-Acl $Data; $Acl.SetAccessRuleProtection($true,$false)
 $SystemRule=New-Object System.Security.AccessControl.FileSystemAccessRule('SYSTEM','FullControl','ContainerInherit,ObjectInherit','None','Allow')
 $AdminRule=New-Object System.Security.AccessControl.FileSystemAccessRule('Administrators','FullControl','ContainerInherit,ObjectInherit','None','Allow')
 $Acl.SetAccessRule($SystemRule); $Acl.SetAccessRule($AdminRule); Set-Acl -Path $Data -AclObject $Acl
-if(Get-Service -Name $ServiceName -ErrorAction SilentlyContinue){
+$ExistingService=Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+if($ExistingService){
  Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
-}
-if(Test-Path $ServiceExe){
  Push-Location $ServiceHome
- try { & $ServiceExe uninstall; if($LASTEXITCODE -ne 0){throw "Could not remove previous service wrapper (exit $LASTEXITCODE)."} }
- finally { Pop-Location }
+ try {
+  & $ServiceExe uninstall
+  if($LASTEXITCODE -ne 0){throw "Could not remove previous service wrapper (exit $LASTEXITCODE)."}
+ } finally { Pop-Location }
 }
 $env:DJANGO_SECRET_KEY=$Secret
 $env:DJANGO_DEBUG='0'
