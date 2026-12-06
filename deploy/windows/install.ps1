@@ -2,6 +2,10 @@
 $ErrorActionPreference='Stop'; Set-StrictMode -Version Latest
 $Root=Split-Path -Parent $MyInvocation.MyCommand.Path; $Data=Join-Path $env:ProgramData 'Kramo'
 $EnvFile=Join-Path $Data 'kramo.env'; $ServiceHome=Join-Path $Data 'service'; $ServiceExe=Join-Path $ServiceHome 'KramoService.exe'; $Python=Join-Path $Root 'runtime\python.exe'; $App=Join-Path $Root 'app'; $ServiceName='KramoLocalCRM'
+New-Item -ItemType Directory -Force -Path (Join-Path $Data 'logs') | Out-Null
+$InstallLog=Join-Path $Data 'logs\install.log'
+Start-Transcript -Path $InstallLog -Append | Out-Null
+trap { Write-Host ("Kramo installation failed: " + $_.Exception.Message) -ForegroundColor Red; try { Stop-Transcript | Out-Null } catch {}; exit 1 }
 $IsAdmin=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if(-not $IsAdmin){throw 'Run the installer as Administrator.'}
 if(-not(Test-Path $Python) -or -not(Test-Path (Join-Path $Root 'KramoService.exe')) -or -not(Test-Path (Join-Path $App 'manage.py'))){throw 'Installation payload is incomplete.'}
@@ -27,7 +31,14 @@ $Acl=Get-Acl $Data; $Acl.SetAccessRuleProtection($true,$false)
 $SystemRule=New-Object System.Security.AccessControl.FileSystemAccessRule('SYSTEM','FullControl','ContainerInherit,ObjectInherit','None','Allow')
 $AdminRule=New-Object System.Security.AccessControl.FileSystemAccessRule('Administrators','FullControl','ContainerInherit,ObjectInherit','None','Allow')
 $Acl.SetAccessRule($SystemRule); $Acl.SetAccessRule($AdminRule); Set-Acl -Path $Data -AclObject $Acl
-if(Get-Service -Name $ServiceName -ErrorAction SilentlyContinue){Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue;& $ServiceExe uninstall;if($LASTEXITCODE -ne 0){throw 'Could not remove previous service wrapper.'}}
+if(Get-Service -Name $ServiceName -ErrorAction SilentlyContinue){
+ Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
+}
+if(Test-Path $ServiceExe){
+ Push-Location $ServiceHome
+ try { & $ServiceExe uninstall; if($LASTEXITCODE -ne 0){throw "Could not remove previous service wrapper (exit $LASTEXITCODE)."} }
+ finally { Pop-Location }
+}
 $env:DJANGO_SECRET_KEY=$Secret
 $env:DJANGO_DEBUG='0'
 $env:DJANGO_ALLOWED_HOSTS='localhost,127.0.0.1,[::1]'
@@ -45,19 +56,44 @@ function Show-KramoServiceDiagnostics {
   }
  }
 }
-Push-Location $Root; try {
- & $ServiceExe install; if($LASTEXITCODE -ne 0){throw 'Windows service registration failed.'}
- & $Python (Join-Path $App 'manage.py') migrate --noinput; if($LASTEXITCODE -ne 0){throw 'Database migration failed.'}
- try { Start-Service -Name $ServiceName -ErrorAction Stop } catch {
-  Write-Host ("Start-Service failed: " + $_.Exception.Message)
-  Show-KramoServiceDiagnostics
-  throw
+Push-Location $ServiceHome
+try {
+ & $ServiceExe install
+ if($LASTEXITCODE -ne 0){throw "WinSW service registration failed with exit code $LASTEXITCODE."}
+ $Registered=$false
+ for($i=0;$i -lt 10;$i++){
+  if(Get-Service -Name $ServiceName -ErrorAction SilentlyContinue){$Registered=$true;break}
+  Start-Sleep -Seconds 1
  }
- $Ready=$false
- for($i=0;$i -lt 30;$i++){try{$Response=Invoke-WebRequest -Uri 'http://127.0.0.1:8000/login/' -UseBasicParsing -TimeoutSec 2;if($Response.StatusCode -ge 200 -and $Response.StatusCode -lt 500){$Ready=$true;break}}catch{Start-Sleep -Seconds 2}}
- if(-not $Ready){
-  Show-KramoServiceDiagnostics
-  throw 'Kramo service did not pass the local HTTP health check. See the service logs above or in %ProgramData%\\Kramo\\logs.'
+ if(-not $Registered){
+  & sc.exe query $ServiceName 2>&1 | ForEach-Object { Write-Host $_ }
+  throw "WinSW returned success but Windows service $ServiceName was not registered."
  }
-} finally {Pop-Location}
+} finally { Pop-Location }
+
+Push-Location $Root
+try {
+ & $Python (Join-Path $App 'manage.py') migrate --noinput
+ if($LASTEXITCODE -ne 0){throw "Database migration failed with exit code $LASTEXITCODE."}
+} finally { Pop-Location }
+
+try {
+ Start-Service -Name $ServiceName -ErrorAction Stop
+} catch {
+ Write-Host ("Start-Service failed: " + $_.Exception.Message)
+ Show-KramoServiceDiagnostics
+ throw
+}
+$Ready=$false
+for($i=0;$i -lt 30;$i++){
+ try {
+  $Response=Invoke-WebRequest -Uri 'http://127.0.0.1:8000/login/' -UseBasicParsing -TimeoutSec 2
+  if($Response.StatusCode -ge 200 -and $Response.StatusCode -lt 500){$Ready=$true;break}
+ } catch { Start-Sleep -Seconds 2 }
+}
+if(-not $Ready){
+ Show-KramoServiceDiagnostics
+ throw 'Kramo service did not pass the local HTTP health check. See %ProgramData%\\Kramo\\logs\\install.log and service logs.'
+}
+Stop-Transcript | Out-Null
 Write-Host 'Kramo installed. Launch Kramo CRM from the Start menu or desktop shortcut.'
