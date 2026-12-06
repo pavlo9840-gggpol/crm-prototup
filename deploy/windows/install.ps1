@@ -40,7 +40,8 @@ $SystemRule=New-Object System.Security.AccessControl.FileSystemAccessRule('SYSTE
 $AdminRule=New-Object System.Security.AccessControl.FileSystemAccessRule('Administrators','FullControl','ContainerInherit,ObjectInherit','None','Allow')
 $Acl.SetAccessRule($SystemRule); $Acl.SetAccessRule($AdminRule); Set-Acl -Path $Data -AclObject $Acl
 $ConfigAcl=Get-Acl -LiteralPath $UpdateConfig
-$UsersReadRule=New-Object System.Security.AccessControl.FileSystemAccessRule('Users','Read','Allow')
+$UsersSid=New-Object System.Security.Principal.SecurityIdentifier([System.Security.Principal.WellKnownSidType]::BuiltinUsersSid,$null)
+$UsersReadRule=New-Object System.Security.AccessControl.FileSystemAccessRule($UsersSid,'Read','Allow')
 $ConfigAcl.SetAccessRule($UsersReadRule); Set-Acl -LiteralPath $UpdateConfig -AclObject $ConfigAcl
 $ExistingService=Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if($ExistingService){
