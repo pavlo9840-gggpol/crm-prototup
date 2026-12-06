@@ -23,7 +23,8 @@ internal sealed class MainForm : Form
     private readonly Label _status = new()
     {
         AutoSize = false,
-        Dock = DockStyle.Fill,
+        Width = 620,
+        Height = 100,
         TextAlign = ContentAlignment.MiddleCenter,
         Font = new Font("Segoe UI", 12F),
         ForeColor = Color.FromArgb(65, 76, 91)
