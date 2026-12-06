@@ -1,7 +1,7 @@
 [CmdletBinding()]
 $ErrorActionPreference='Stop'; Set-StrictMode -Version Latest
 $Root=Split-Path -Parent $MyInvocation.MyCommand.Path; $Data=Join-Path $env:ProgramData 'Kramo'
-$EnvFile=Join-Path $Data 'kramo.env'; $ServiceHome=Join-Path $Data 'service'; $ServiceExe=Join-Path $ServiceHome 'KramoService.exe'; $Python=Join-Path $Root 'runtime\python.exe'; $App=Join-Path $Root 'app'; $ServiceName='KramoLocalCRM'
+$EnvFile=Join-Path $Data 'kramo.env'; $UpdateConfigDir=Join-Path $Data 'updates'; $UpdateConfig=Join-Path $UpdateConfigDir 'updater.json'; $ServiceHome=Join-Path $Data 'service'; $ServiceExe=Join-Path $ServiceHome 'KramoService.exe'; $Python=Join-Path $Root 'runtime\python.exe'; $App=Join-Path $Root 'app'; $ServiceName='KramoLocalCRM'
 New-Item -ItemType Directory -Force -Path (Join-Path $Data 'logs') | Out-Null
 $InstallLog=Join-Path $Data 'logs\install.log'
 Start-Transcript -Path $InstallLog -Append | Out-Null
@@ -9,7 +9,12 @@ trap { Write-Host ("Kramo installation failed: " + $_.Exception.Message) -Foregr
 $IsAdmin=([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if(-not $IsAdmin){throw 'Run the installer as Administrator.'}
 if(-not(Test-Path $Python) -or -not(Test-Path (Join-Path $Root 'KramoService.exe')) -or -not(Test-Path (Join-Path $App 'manage.py'))){throw 'Installation payload is incomplete.'}
-New-Item -ItemType Directory -Force -Path $Data,(Join-Path $Data 'data'),(Join-Path $Data 'backups'),(Join-Path $Data 'logs') | Out-Null
+New-Item -ItemType Directory -Force -Path $Data,(Join-Path $Data 'data'),(Join-Path $Data 'backups'),(Join-Path $Data 'logs'),$UpdateConfigDir | Out-Null
+if(-not(Test-Path -LiteralPath $UpdateConfig)){
+ $PackagedUpdateConfig=Join-Path $Root 'update-config.json'
+ if(Test-Path -LiteralPath $PackagedUpdateConfig){Copy-Item -LiteralPath $PackagedUpdateConfig -Destination $UpdateConfig}
+ else {'{"feed_url":"","public_key":""}' | Set-Content -LiteralPath $UpdateConfig -Encoding UTF8}
+}
 $Secret=''
 if(-not(Test-Path $EnvFile)){
  $Rng=[Security.Cryptography.RandomNumberGenerator]::Create()
