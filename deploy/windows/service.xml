@@ -3,7 +3,7 @@
   <name>Kramo CRM</name>
   <description>Kramo local business management system</description>
   <executable>__PYTHON_EXE__</executable>
-  <arguments>-m waitress --listen=127.0.0.1:8000 --threads=8 config.wsgi:application</arguments>
+  <arguments>manage.py serve --host=127.0.0.1 --port=8000 --threads=8</arguments>
   <workingdirectory>__APP_DIR__</workingdirectory>
   <startmode>Automatic</startmode>
   <stoptimeout>30sec</stoptimeout>
