@@ -25,6 +25,7 @@ Copy-Item (Join-Path $RepoRoot 'deploy\windows\service.xml') (Join-Path $Stage '
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\install.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\uninstall.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\diagnose.ps1') $Stage
+Copy-Item (Join-Path $RepoRoot 'deploy\windows\update.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\Kramo.iss') $Tools
 & (Join-Path $Runtime 'python.exe') (Join-Path $App 'manage.py') collectstatic --noinput
 if($LASTEXITCODE -ne 0){throw 'collectstatic failed in bundled runtime.'}
