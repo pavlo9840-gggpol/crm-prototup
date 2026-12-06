@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([string]$OutputDirectory=(Join-Path $PSScriptRoot 'build'),[string]$AppVersion='0.1.4',[string]$WinSWVersion='v2.12.0')
+param([string]$OutputDirectory=(Join-Path $PSScriptRoot 'build'),[string]$AppVersion='0.1.5',[string]$WinSWVersion='v2.12.0')
 $ErrorActionPreference='Stop'; Set-StrictMode -Version Latest
 $RepoRoot=(Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $Stage=Join-Path $OutputDirectory 'Kramo'; $App=Join-Path $Stage 'app'; $Runtime=Join-Path $Stage 'runtime'; $Tools=Join-Path $OutputDirectory 'tools'
