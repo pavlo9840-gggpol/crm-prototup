@@ -80,8 +80,8 @@ class UpdatePolicyTests(unittest.TestCase):
         signature = base64.urlsafe_b64encode(private_key.sign(payload)).decode("ascii").rstrip("=")
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            (root / "release-manifest.json").write_bytes(payload + b"\\n")
-            (root / "release-manifest.sig").write_text(signature + "\\n", encoding="ascii")
+            (root / "release-manifest.json").write_bytes(payload + b"\n")
+            (root / "release-manifest.sig").write_text(signature + "\n", encoding="ascii")
             with self.assertRaisesRegex(ValueError, "only stable is accepted"):
                 load_signed_manifest(root, encoded_key)
 
