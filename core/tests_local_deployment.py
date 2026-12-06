@@ -1290,6 +1290,7 @@ class WindowsDesktopUpdateFeedTests(SimpleTestCase):
         self.assertIn('Verb = "runas"', source)
         self.assertIn("ReadInstalledSequence", source)
         self.assertIn("VerifyDownloadedRelease", source)
+        self.assertIn("завершіть активні продажі", source)
         self.assertIn('info.ArgumentList.Add("--version")', source)
         self.assertIn('info.ArgumentList.Add("--minimum-sequence")', source)
 
