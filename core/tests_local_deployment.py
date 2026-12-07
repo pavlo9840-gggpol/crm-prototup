@@ -1257,7 +1257,7 @@ class WindowsUpdaterTests(SimpleTestCase):
         self.assertIn("stable-реліз", script)
         self.assertNotIn("beta", script.lower())
 
-    def test_windows_updater_backs_up_before_stopping_service_and_switching_files(self):
+    def test_windows_updater_stops_writer_before_backup_and_switching_files(self):
         script = (ROOT / "deploy" / "windows" / "update.ps1").read_text(encoding="utf-8")
         backup = script.index("save_backup")
         verify = script.index("verify_backup")
