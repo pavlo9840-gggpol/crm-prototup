@@ -85,8 +85,10 @@ class UpdatePolicyTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "only stable is accepted"):
                 load_signed_manifest(root, encoded_key)
 
-    def test_windows_package_does_not_claim_updater_is_ready(self):
-        self.assertIn("ще не містить клієнтського updater-а", self.windows_readme)
+    def test_windows_readme_matches_implemented_updater_and_remaining_acceptance_gaps(self):
+        self.assertIn("клієнтський stable-feed updater", self.windows_readme)
+        self.assertIn("автоматичним блокуванням", self.windows_readme)
+        self.assertNotIn("ще не містить клієнтського updater-а", self.windows_readme)
         self.assertIn("beta-канал вимкнений", self.windows_readme)
 
 
