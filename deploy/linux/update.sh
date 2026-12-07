@@ -362,6 +362,9 @@ info "Зупинка служби та резервне копіювання"
 systemctl stop "$SERVICE"
 SERVICE_STOPPED=1
 write_update_state "service_stopped"
+if ! as_service "$OLD_VENV_REAL/bin/python" "$APP_LINK/manage.py" kramo_update_preflight; then
+    fail "Є незавершені операції або не вдалося перевірити стан магазину. Оновлення скасовано; резервну копію не створювали."
+fi
 if ! BACKUP_OUTPUT="$(as_service "$OLD_VENV_REAL/bin/python" "$APP_LINK/manage.py" backup --keep 30 2>&1)"; then
     resume_service || true
     fail "Не вдалося створити резервну копію; оновлення скасовано. $BACKUP_OUTPUT"
