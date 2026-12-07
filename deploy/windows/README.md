@@ -21,7 +21,7 @@ The updater:
 - requires Administrator privileges and explicit client confirmation (ТАК); declining exits without changing files;
 - verifies the Ed25519 signature, SHA-256 hashes, stable channel and monotonically increasing release sequence using the verifier from the trusted installed copy;
 - refuses unsigned initial installations, downgrade/replay, incomplete payloads and a stale update journal;
-- enters maintenance mode by stopping the local writer, then creates and verifies a consistent SQLite + media backup before modifying program files;
+- enters maintenance mode by stopping the local writer, runs `manage.py kramo_update_preflight`, and only then creates and verifies a consistent SQLite + media backup; open shifts, held sales, supplier-fulfilment items, unfinished supplier orders, pending refunds, or an ambiguous store setup abort the update before backup;
 - stages new app, embedded runtime and desktop files, records an update journal, runs migrations, Django checks and a local HTTP health-check;
 - on failure, stops the service, restores the previous program directories and restores database/media from the verified backup; if recovery itself fails, it leaves the service stopped and retains diagnostics and recovery material.
 
@@ -40,9 +40,9 @@ The signing command prompts for the private-key password. Never place the privat
 
 ## Політика клієнтських оновлень
 
-Затверджена політика: клієнт отримує сповіщення та сам підтверджує встановлення; доступний лише канал `stable`, beta-канал вимкнений. Звичайне оновлення можна відкласти. Перед запуском updater показує попередження та просить завершити активні операції; автоматичне визначення/блокування незавершених продажів, оплат і повернень ще не реалізоване. Спільний архітектурний контракт: [update-policy.json](../update-policy.json), детальний потік і критерії приймання: [docs/update-policy.md](../../docs/update-policy.md).
+Затверджена політика: клієнт отримує сповіщення та сам підтверджує встановлення; доступний лише канал `stable`, beta-канал вимкнений. Звичайне оновлення можна відкласти. Після зупинки служби updater автоматично виконує `kramo_update_preflight` до резервного копіювання. Відкрита касова зміна, відкладений продаж, незавершене замовлення постачальнику, товар під замовлення або повернення, що очікує виплати, блокують оновлення; після закриття операцій клієнт може повторити спробу. Спільний архітектурний контракт: [update-policy.json](../update-policy.json), детальний потік і критерії приймання: [docs/update-policy.md](../../docs/update-policy.md).
 
-Windows-пакет містить клієнтський stable-feed updater: перевірку HTTPS-маніфесту, повідомлення й підтвердження клієнта, завантаження з перевіркою SHA-256, Ed25519-перевірку пакета, резервне копіювання, контрольоване перемикання версії, міграції, health-check і rollback. Для production ще потрібні налаштований сервер/ключ видавця та acceptance test на Windows 10/11. Попередження про активні операції поки не є автоматичним блокуванням.
+Windows-пакет містить клієнтський stable-feed updater: перевірку HTTPS-маніфесту, повідомлення й підтвердження клієнта, завантаження з перевіркою SHA-256, Ed25519-перевірку пакета, резервне копіювання, контрольоване перемикання версії, міграції, health-check і rollback. Для production ще потрібні налаштований сервер/ключ видавця та acceptance test на Windows 10/11. Після зупинки служби Windows updater автоматично блокує оновлення за результатом `kramo_update_preflight` до створення backup.
 
 ## Desktop stable update feed
 
