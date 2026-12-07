@@ -27,11 +27,10 @@ class KramoUpdatePreflightTests(TestCase):
         Shift.objects.create(company=self.company, cashier=self.user)
         Sale.objects.create(company=self.company, cashier=self.user, status=Sale.HELD)
         errors = StringIO()
-        with self.assertRaises(CommandError):
+        with self.assertRaisesRegex(CommandError, "Резервну копію ще не створювали"):
             call_command("kramo_update_preflight", stderr=errors)
         self.assertIn("відкриті касові зміни: 1", errors.getvalue())
         self.assertIn("відкладені продажі: 1", errors.getvalue())
-        self.assertIn("Резервну копію ще не створювали", errors.getvalue())
 
     def test_ambiguous_legacy_stores_fail_closed(self):
         Company.objects.create(
