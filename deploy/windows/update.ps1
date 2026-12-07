@@ -177,6 +177,13 @@ try {
         (Get-Service -Name $ServiceName).WaitForStatus('Stopped',[TimeSpan]::FromSeconds(45))
     }
 
+    # The service is stopped, so this check cannot race with new local writes.
+    # Refuse the update before backup if a cashier, return or supplier workflow is open.
+    & $Python (Join-Path $CurrentApp 'manage.py') kramo_update_preflight
+    if ($LASTEXITCODE -ne 0) {
+        Stop-WithError 'Знайдено незавершені операції. Службу буде відновлено; завершіть операції та повторіть оновлення.'
+    }
+
     # Stop the local writer before taking the snapshot so a failed migration
     # cannot roll back sales entered after the backup was taken.
     $backupCommand = "from core.admin_tools import save_backup; print(save_backup())"
