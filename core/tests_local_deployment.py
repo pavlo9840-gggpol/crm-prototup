@@ -1322,3 +1322,31 @@ class StableUpdateFeedPublisherTests(SimpleTestCase):
         self.assertIn("stable feed requires a signed release sequence", script)
         self.assertIn("desktop/Kramo.Desktop.exe", script)
         self.assertIn("release-manifest", (ROOT / "scripts" / "verify_release.py").read_text(encoding="utf-8"))
+
+
+class WindowsUpdaterOperationalPreflightTests(SimpleTestCase):
+    def test_operational_preflight_runs_after_service_stop_and_before_backup(self):
+        script = (ROOT / "deploy" / "windows" / "update.ps1").read_text(encoding="utf-8")
+        stop = script.index("Stop-Service -Name $ServiceName -Force")
+        preflight = script.index("kramo_update_preflight")
+        backup = script.index("save_backup")
+        self.assertLess(stop, preflight)
+        self.assertLess(preflight, backup)
+        self.assertIn("if ($LASTEXITCODE -ne 0)", script[preflight:backup])
+        self.assertIn("завершіть операції та повторіть оновлення", script[preflight:backup])
+
+    def test_preflight_command_checks_all_known_open_operational_workflows(self):
+        command = (ROOT / "core" / "management" / "commands" / "kramo_update_preflight.py").read_text(encoding="utf-8")
+        for expected in (
+            "closed_at__isnull=True",
+            "status=Sale.HELD",
+            "SaleItem.ORDERED",
+            "SaleItem.ARRIVED",
+            "PurchaseOrder.SENT",
+            "PurchaseOrder.CONFIRMED",
+            "PurchaseOrder.PARTIAL",
+            'refund_method="pending"',
+        ):
+            with self.subTest(expected=expected):
+                self.assertIn(expected, command)
+        self.assertIn("companies.count() != 1", command)
