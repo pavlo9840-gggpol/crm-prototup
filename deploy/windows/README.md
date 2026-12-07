@@ -36,13 +36,13 @@ The signing command prompts for the private-key password. Never place the privat
 3. Compile the Inno Setup installer only after the signed manifest and signature have been created. Distribute the same signed Kramo directory as the updater payload, for example as a ZIP, alongside the installer.
 4. Configure the publisher's release public key as AUTOZAPAZ_RELEASE_PUBLIC_KEY in the protected Kramo environment. The matching private key remains with the publisher only.
 
-**Important limitation:** this block implements the Windows-side confirmed updater for a locally supplied signed stable payload. Automatic HTTPS polling, the publisher's stable release index, in-app notification UI, and automatic download are a separate next step. The updater has not yet been executed on a real Windows 10/11 machine; CI static regression tests do not replace acceptance tests with a copied customer database.
+**Important limitation:** the Desktop stable-feed check, notification, download, package hash verification and launch of the elevated updater are implemented. The publisher's public HTTPS host and Ed25519 key are not configured yet, and the updater has not yet been executed on a real Windows 10/11 machine. CI regression tests do not replace acceptance tests with a copied customer database.
 
 ## Політика клієнтських оновлень
 
-Затверджена політика: клієнт отримує сповіщення та сам підтверджує встановлення; доступний лише канал `stable`, beta-канал вимкнений. Звичайне оновлення можна відкласти, воно не запускається під час активної касової операції. Спільний архітектурний контракт: [update-policy.json](../update-policy.json), детальний потік і критерії приймання: [docs/update-policy.md](../../docs/update-policy.md).
+Затверджена політика: клієнт отримує сповіщення та сам підтверджує встановлення; доступний лише канал `stable`, beta-канал вимкнений. Звичайне оновлення можна відкласти. Перед запуском updater показує попередження та просить завершити активні операції; автоматичне визначення/блокування незавершених продажів, оплат і повернень ще не реалізоване. Спільний архітектурний контракт: [update-policy.json](../update-policy.json), детальний потік і критерії приймання: [docs/update-policy.md](../../docs/update-policy.md).
 
-Поточний Windows-пакет **ще не містить клієнтського updater-а**. Реалізація має включити перевірку стабільного маніфесту, підтвердження клієнта, підпис Ed25519/SHA-256, резервне копіювання, контрольоване перемикання версії, міграції, health-check і rollback. До завершення цих пунктів Windows оновлення не вважається готовим для production.
+Windows-пакет містить клієнтський stable-feed updater: перевірку HTTPS-маніфесту, повідомлення й підтвердження клієнта, завантаження з перевіркою SHA-256, Ed25519-перевірку пакета, резервне копіювання, контрольоване перемикання версії, міграції, health-check і rollback. Для production ще потрібні налаштований сервер/ключ видавця та acceptance test на Windows 10/11. Попередження про активні операції поки не є автоматичним блокуванням.
 
 ## Desktop stable update feed
 
