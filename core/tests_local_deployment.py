@@ -421,6 +421,18 @@ userdel() {{ printf 'userdel %s\\n' "$*" >> {shlex.quote(str(log))}; }}
         self.assertIn('migrate --plan', script)
         self.assertIn('health_check', script)
 
+    def test_updater_runs_operational_preflight_after_stop_and_before_backup(self):
+        script = (ROOT / "deploy/linux/update.sh").read_text(encoding="utf-8")
+        stop = script.index('systemctl stop "$SERVICE"', script.index('info "Зупинка служби та резервне копіювання"'))
+        stopped_flag = script.index('SERVICE_STOPPED=1', stop)
+        preflight = script.index('manage.py" kramo_update_preflight', stopped_flag)
+        backup = script.index('backup --keep 30', preflight)
+        self.assertLess(stop, stopped_flag)
+        self.assertLess(stopped_flag, preflight)
+        self.assertLess(preflight, backup)
+        self.assertIn('if ! as_service', script[stopped_flag:backup])
+        self.assertIn('резервну копію не створювали', script[preflight:backup])
+
     def test_updater_rejects_signed_release_downgrade_before_stopping_service(self):
         script = (ROOT / "deploy/linux/update.sh").read_text(encoding="utf-8")
         sequence_read = script.index('--print-sequence')
