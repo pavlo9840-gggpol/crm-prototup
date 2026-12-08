@@ -50,7 +50,7 @@ class UpdatePolicyTests(unittest.TestCase):
     def test_architecture_defines_stable_only_and_customer_confirmation(self):
         self.assertIn("тільки `stable`", self.architecture)
         self.assertIn("явного підтвердження клієнта", self.architecture)
-        self.assertIn("Windows updater: перший контрольований етап реалізований", self.architecture)
+        self.assertIn("Windows і Linux updater: контроль незавершених операцій реалізований", self.architecture)
 
 
     def test_release_signing_defaults_to_stable_channel(self):
@@ -87,7 +87,7 @@ class UpdatePolicyTests(unittest.TestCase):
 
     def test_windows_readme_matches_implemented_updater_and_remaining_acceptance_gaps(self):
         self.assertIn("клієнтський stable-feed updater", self.windows_readme)
-        self.assertIn("автоматичним блокуванням", self.windows_readme)
+        self.assertIn("автоматично блокує оновлення", self.windows_readme)
         self.assertNotIn("ще не містить клієнтського updater-а", self.windows_readme)
         self.assertIn("beta-канал вимкнений", self.windows_readme)
 
