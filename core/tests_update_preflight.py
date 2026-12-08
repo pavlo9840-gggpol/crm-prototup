@@ -12,15 +12,18 @@ class KramoUpdatePreflightTests(TestCase):
         self.user = get_user_model().objects.create_superuser(
             "preflight-owner", "owner@example.test", "Strong-Password-123"
         )
-        # Some local-installation test setups create the owner's default shop
-        # automatically. Reuse it instead of accidentally creating a second shop.
-        self.company = Company.objects.filter(owner=self.user).order_by("pk").first()
+        # The legacy test bootstrap may create one local shop without assigning
+        # its owner. Reuse the sole installation shop regardless of owner.
+        self.company = Company.objects.order_by("pk").first()
         if self.company is None:
             self.company = Company.objects.create(
                 name="Preflight test shop",
                 slug="preflight-test-shop",
                 owner=self.user,
             )
+        else:
+            self.company.owner = self.user
+            self.company.save(update_fields=["owner"])
 
     def test_empty_store_passes_preflight(self):
         output = StringIO()
