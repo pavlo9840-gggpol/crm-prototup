@@ -22,8 +22,9 @@ The updater:
 - verifies the Ed25519 signature, SHA-256 hashes, stable channel and monotonically increasing release sequence using the verifier from the trusted installed copy;
 - refuses unsigned initial installations, downgrade/replay, incomplete payloads and a stale update journal;
 - enters maintenance mode by stopping the local writer, runs `manage.py kramo_update_preflight`, and only then creates and verifies a consistent SQLite + media backup; open shifts, held sales, supplier-fulfilment items, unfinished supplier orders, pending refunds, or an ambiguous store setup abort the update before backup;
-- stages new app, embedded runtime and desktop files, records an update journal, runs migrations, Django checks and a local HTTP health-check;
-- on failure, stops the service, restores the previous program directories and restores database/media from the verified backup; if recovery itself fails, it leaves the service stopped and retains diagnostics and recovery material.
+- fully extracts the verified backup into a new isolated rollback directory **before** staging or switching installed program files, so rollback does not depend on first-time ZIP extraction during a failure;
+- stages new app, embedded runtime and desktop files, records an update journal, runs migrations, Django checks and a local HTTP health-check; removes the temporary extracted rollback tree only after the new version passes health-check (the ZIP backup is retained);
+- on failure, stops the service, restores the previous program directories and restores database/media from the already-prepared isolated tree; it restarts the previous service only after rollback and checks its local HTTP health. If recovery itself fails, it leaves the service stopped and retains diagnostics and recovery material.
 
 ### Preparing a signed Windows release
 
