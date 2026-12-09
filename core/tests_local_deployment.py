@@ -1282,6 +1282,8 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         self.assertLess(wait, unregister)
         self.assertLess(unregister, cleanup)
         self.assertIn("Start-Service -Name $ServiceName -ErrorAction Stop", uninstall)
+        self.assertIn("service wrapper is missing; refusing to remove installed files", uninstall)
+        self.assertIn("Kramo service is still registered; refusing to remove installed files", uninstall)
         self.assertIn("if($RemoveBusinessData)", uninstall)
         self.assertIn("Business data is preserved", uninstall)
 
