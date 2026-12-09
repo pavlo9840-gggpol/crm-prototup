@@ -53,8 +53,8 @@ var
  Parameters: String;
 begin
  Result := False;
- PowerShell := ExpandConstant('{sys}\\WindowsPowerShell\\v1.0\\powershell.exe');
- Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\\uninstall.ps1') + '"';
+ PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+ Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\uninstall.ps1') + '"';
  if Exec(PowerShell, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
   Result := ResultCode = 0;
  if not Result then
