@@ -64,8 +64,9 @@ function Restore-CustomerData {
     if (-not $BackupPath -or -not (Test-Path -LiteralPath $BackupPath -PathType Leaf)) {
         Stop-WithError 'Немає перевіреної резервної копії для відновлення.'
     }
-    if (Test-Path -LiteralPath $RestoreDirectory) { Stop-WithError 'Каталог відновлення вже існує; автоматичний перезапис заборонено.' }
-    Invoke-BackupRestore $BackupPath $RestoreDirectory
+    if (-not (Test-Path -LiteralPath $RestoreDirectory -PathType Container)) {
+        Stop-WithError 'Не знайдено заздалегідь підготовлений ізольований каталог відновлення.'
+    }
     $LiveData = $env:AUTOZAPAZ_DATA_DIR
     $LiveDatabase = Join-Path $LiveData 'db.sqlite3'
     $RestoredDatabase = Join-Path $RestoreDirectory 'db.sqlite3'
@@ -167,7 +168,8 @@ try {
     }
     $state = [ordered]@{
         version = 1; phase = 'maintenance_pending'; created_at = (Get-Date).ToString('o')
-        backup = $null; old_sequence = $CurrentSequence; new_sequence = $NewSequence
+        backup = $null; restore = $RestoreDirectory
+        old_sequence = $CurrentSequence; new_sequence = $NewSequence
         release = $Release; install_root = $InstallRoot
     }
     $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StateFile -Encoding UTF8
@@ -199,6 +201,13 @@ try {
     $state.backup = $BackupPath
     $state.phase = 'backup_verified'
     $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StateFile -Encoding UTF8
+
+    # Prove that the verified archive can be fully restored before touching the
+    # installed program. Rollback then consumes this isolated, already-checked tree.
+    Invoke-BackupRestore $BackupPath $RestoreDirectory
+    $state.phase = 'rollback_ready'
+    $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StateFile -Encoding UTF8
+    Write-UpdateLog "Ізольовану копію для відкату підготовлено: $RestoreDirectory"
 
     foreach ($name in @('release-manifest.json','release-manifest.sig')) {
         $sourceManifest = Join-Path $Release $name
@@ -253,6 +262,9 @@ try {
 
     $state.phase = 'healthy'
     $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StateFile -Encoding UTF8
+    if (Test-Path -LiteralPath $RestoreDirectory) {
+        Remove-Item -LiteralPath $RestoreDirectory -Recurse -Force
+    }
     Remove-Item -LiteralPath $StateFile -Force
     Write-UpdateLog "Оновлення до $VersionOutput успішне. Резервну копію залишено: $BackupPath"
     Write-Host 'Kramo успішно оновлено. Резервна копія збережена.' -ForegroundColor Green
@@ -273,13 +285,23 @@ catch {
                 Start-Service -Name $ServiceName
                 if (-not (Test-LocalHealth)) { Stop-WithError 'Попередня версія не пройшла health-check після відкату.' }
             }
+            if (Test-Path -LiteralPath $RestoreDirectory) {
+                Remove-Item -LiteralPath $RestoreDirectory -Recurse -Force
+            }
             Write-UpdateLog 'Відкат програмних файлів і даних виконано.'
             if (Test-Path -LiteralPath $StateFile) { Remove-Item -LiteralPath $StateFile -Force }
         } elseif ($ServiceWasRunning) {
             Start-Service -Name $ServiceName
+            if (-not (Test-LocalHealth)) { Stop-WithError 'Стара версія не пройшла health-check після скасування оновлення.' }
+            if (Test-Path -LiteralPath $RestoreDirectory) {
+                Remove-Item -LiteralPath $RestoreDirectory -Recurse -Force
+            }
             if (Test-Path -LiteralPath $StateFile) { Remove-Item -LiteralPath $StateFile -Force }
-        } elseif (Test-Path -LiteralPath $StateFile) {
-            Remove-Item -LiteralPath $StateFile -Force
+        } else {
+            if (Test-Path -LiteralPath $RestoreDirectory) {
+                Remove-Item -LiteralPath $RestoreDirectory -Recurse -Force
+            }
+            if (Test-Path -LiteralPath $StateFile) { Remove-Item -LiteralPath $StateFile -Force }
         }
     } catch {
         Write-UpdateLog "КРИТИЧНО: автоматичний відкат не завершено: $($_.Exception.Message). Службу залишено зупиненою; backup=$BackupPath"
