@@ -45,7 +45,10 @@ $UsersReadRule=New-Object System.Security.AccessControl.FileSystemAccessRule($Us
 $ConfigAcl.SetAccessRule($UsersReadRule); Set-Acl -LiteralPath $UpdateConfig -AclObject $ConfigAcl
 $ExistingService=Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if($ExistingService){
- Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue
+ if($ExistingService.Status -ne 'Stopped'){
+  Stop-Service -Name $ServiceName -Force -ErrorAction Stop
+  (Get-Service -Name $ServiceName).WaitForStatus('Stopped',[TimeSpan]::FromSeconds(45))
+ }
  Push-Location $ServiceHome
  try {
   & $ServiceExe uninstall
