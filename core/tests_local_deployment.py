@@ -1242,6 +1242,22 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         self.assertIn("Business data is preserved", installer)
 
 
+    def test_windows_installer_stops_existing_service_before_overwriting_program_files(self):
+        installer = (ROOT / "deploy" / "windows" / "Kramo.iss").read_text(encoding="utf-8")
+        install_script = (ROOT / "deploy" / "windows" / "install.ps1").read_text(encoding="utf-8")
+        prepare = installer.index("function PrepareToInstall")
+        stop = installer.index("Stop-Service -Name KramoLocalCRM", prepare)
+        wait = installer.index("WaitForStatus(''Stopped''", stop)
+        files_started = installer.index("if CurStep = ssInstall then", wait)
+        restart = installer.index("procedure DeinitializeSetup", files_started)
+        self.assertLess(prepare, stop)
+        self.assertLess(stop, wait)
+        self.assertLess(wait, files_started)
+        self.assertIn("ServiceMayNeedRestart and not InstallFilesStarted and not SetupCompleted", installer)
+        self.assertIn("Start-Service -Name KramoLocalCRM", installer[restart:])
+        self.assertIn("if($ExistingService)", install_script)
+        self.assertIn("updater.json", install_script)
+
 class WindowsUpdaterTests(SimpleTestCase):
     def test_windows_updater_requires_confirmation_and_stable_signed_release(self):
         deploy = ROOT / "deploy" / "windows"
