@@ -1285,6 +1285,23 @@ class WindowsUpdaterTests(SimpleTestCase):
         self.assertIn("не пройшла локальний HTTP health-check", script)
 
 
+    def test_windows_updater_prepares_and_cleans_isolated_rollback_tree(self):
+        script = (ROOT / "deploy" / "windows" / "update.ps1").read_text(encoding="utf-8")
+        verified = script.index("verify_backup $BackupPath")
+        prepared = script.index("Invoke-BackupRestore $BackupPath $RestoreDirectory")
+        switched = script.index("$Switched = $true")
+        self.assertLess(verified, prepared)
+        self.assertLess(prepared, switched)
+        restore_function = script[script.index("function Restore-CustomerData"):script.index("function Restore-ProgramFiles")]
+        self.assertNotIn("Invoke-BackupRestore", restore_function)
+        self.assertIn("rollback_ready", script)
+        success_cleanup = script.index("Remove-Item -LiteralPath $RestoreDirectory -Recurse -Force", script.index("$state.phase = 'healthy'"))
+        state_cleanup = script.index("Remove-Item -LiteralPath $StateFile -Force", success_cleanup)
+        self.assertLess(success_cleanup, state_cleanup)
+        catch = script[script.index("catch {", script.index("$state.phase = 'healthy'")):]
+        self.assertIn("Стара версія не пройшла health-check після скасування оновлення", catch)
+        self.assertIn("Попередня версія не пройшла health-check після відкату", catch)
+
 class WindowsDesktopUpdateFeedTests(SimpleTestCase):
     def test_desktop_exposes_only_https_stable_feed_updates(self):
         desktop = ROOT / "deploy" / "windows" / "desktop" / "Program.cs"
