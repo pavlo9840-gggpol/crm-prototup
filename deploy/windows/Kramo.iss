@@ -46,6 +46,21 @@ begin
  if not Result then MsgBox('Kramo CRM requires 64-bit Windows 10 or Windows 11.', mbError, MB_OK);
 end;
 
+function InitializeUninstall(): Boolean;
+var
+ ResultCode: Integer;
+ PowerShell: String;
+ Parameters: String;
+begin
+ Result := False;
+ PowerShell := ExpandConstant('{sys}\\WindowsPowerShell\\v1.0\\powershell.exe');
+ Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\\uninstall.ps1') + '"';
+ if Exec(PowerShell, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  Result := ResultCode = 0;
+ if not Result then
+  MsgBox('Не вдалося безпечно видалити службу Kramo. Видалення програми скасовано, файли програми та дані клієнта збережено. Перевірте журнал і повторіть спробу.', mbError, MB_OK);
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
  ResultCode: Integer;
