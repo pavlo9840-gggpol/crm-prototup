@@ -8,15 +8,19 @@ if(-not $IsAdmin){throw 'Run uninstaller as Administrator.'}
 $Service=Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 try {
  if($Service){
+  if(-not (Test-Path -LiteralPath $ServiceExe)){throw 'Kramo service exists but its service wrapper is missing; refusing to remove installed files.'}
   if($Service.Status -ne 'Stopped'){
    Stop-Service -Name $ServiceName -Force -ErrorAction Stop
    (Get-Service -Name $ServiceName).WaitForStatus('Stopped',[TimeSpan]::FromSeconds(30))
   }
-  if(Test-Path $ServiceExe){
-   Push-Location $ServiceHome
-   try { & $ServiceExe uninstall; if($LASTEXITCODE -ne 0){throw "Could not unregister Kramo service (exit $LASTEXITCODE)."} }
-   finally { Pop-Location }
+  Push-Location $ServiceHome
+  try { & $ServiceExe uninstall; if($LASTEXITCODE -ne 0){throw "Could not unregister Kramo service (exit $LASTEXITCODE)."} }
+  finally { Pop-Location }
+  for($i=0;$i -lt 30;$i++){
+   if(-not (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue)){break}
+   Start-Sleep -Seconds 1
   }
+  if(Get-Service -Name $ServiceName -ErrorAction SilentlyContinue){throw 'Kramo service is still registered; refusing to remove installed files.'}
  }
 } catch {
  $CurrentService=Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
