@@ -55,7 +55,7 @@ begin
  Result := '';
  { A reinstall must stop the local writer before Inno Setup overwrites app/runtime files. }
  ServiceMayNeedRestart := True;
- PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\\powershell.exe');
+ PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
  Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$s=Get-Service -Name KramoLocalCRM -ErrorAction SilentlyContinue; if($s -and $s.Status -ne ''Stopped''){Stop-Service -Name KramoLocalCRM -Force -ErrorAction Stop; (Get-Service -Name KramoLocalCRM).WaitForStatus(''Stopped'',[TimeSpan]::FromSeconds(45))}"';
  if not Exec(PowerShell, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
   Result := 'Не вдалося запустити PowerShell для безпечної зупинки служби Kramo.'
@@ -79,7 +79,7 @@ begin
  { If setup was cancelled before file replacement, bring the previous service back. }
  if ServiceMayNeedRestart and not InstallFilesStarted and not SetupCompleted then
  begin
-  PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\\powershell.exe');
+  PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
   Exec(PowerShell, '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Start-Service -Name KramoLocalCRM -ErrorAction SilentlyContinue"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
  end;
 end;
