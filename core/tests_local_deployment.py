@@ -1255,7 +1255,10 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         self.assertLess(wait, files_started)
         self.assertIn("ServiceMayNeedRestart and not InstallFilesStarted and not SetupCompleted", installer)
         self.assertIn("Start-Service -Name KramoLocalCRM", installer[restart:])
-        self.assertIn("if($ExistingService)", install_script)
+        self.assertIn("ExpandConstant('{sys}\\WindowsPowerShell\\v1.0\\powershell.exe')", installer)
+        self.assertIn("if($ExistingService.Status -ne 'Stopped')", install_script)
+        self.assertIn("WaitForStatus('Stopped'", install_script)
+        self.assertIn("Stop-Service -Name $ServiceName -Force -ErrorAction Stop", install_script)
         self.assertIn("updater.json", install_script)
 
 class WindowsUpdaterTests(SimpleTestCase):
