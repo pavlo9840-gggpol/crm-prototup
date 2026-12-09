@@ -1261,6 +1261,30 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         self.assertIn("Stop-Service -Name $ServiceName -Force -ErrorAction Stop", install_script)
         self.assertIn("updater.json", install_script)
 
+
+    def test_windows_uninstall_aborts_before_removing_program_when_service_cleanup_fails(self):
+        deploy = ROOT / "deploy" / "windows"
+        installer = (deploy / "Kramo.iss").read_text(encoding="utf-8")
+        uninstall = (deploy / "uninstall.ps1").read_text(encoding="utf-8")
+        initialize = installer.index("function InitializeUninstall")
+        prepare = installer.index("function PrepareToInstall")
+        hook = installer[initialize:prepare]
+        self.assertIn("Exec(PowerShell, Parameters", hook)
+        self.assertIn("Result := ResultCode = 0", hook)
+        self.assertIn("if not Result then", hook)
+        self.assertIn("uninstall.ps1", hook)
+        self.assertNotIn("[UninstallRun]", installer)
+        stop = uninstall.index("Stop-Service -Name $ServiceName")
+        wait = uninstall.index("WaitForStatus('Stopped'", stop)
+        unregister = uninstall.index("& $ServiceExe uninstall", wait)
+        cleanup = uninstall.index("Remove-Item -LiteralPath $ServiceHome", unregister)
+        self.assertLess(stop, wait)
+        self.assertLess(wait, unregister)
+        self.assertLess(unregister, cleanup)
+        self.assertIn("Start-Service -Name $ServiceName -ErrorAction Stop", uninstall)
+        self.assertIn("if($RemoveBusinessData)", uninstall)
+        self.assertIn("Business data is preserved", uninstall)
+
 class WindowsUpdaterTests(SimpleTestCase):
     def test_windows_updater_requires_confirmation_and_stable_signed_release(self):
         deploy = ROOT / "deploy" / "windows"
