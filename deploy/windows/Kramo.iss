@@ -35,8 +35,51 @@ Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Fil
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\uninstall.ps1"""; Flags: runhidden waituntilterminated; RunOnceId: "KramoServiceUninstall"
 [Code]
+var
+ ServiceMayNeedRestart: Boolean;
+ InstallFilesStarted: Boolean;
+ SetupCompleted: Boolean;
+
 function InitializeSetup(): Boolean;
 begin
  Result := IsWin64;
  if not Result then MsgBox('Kramo CRM requires 64-bit Windows 10 or Windows 11.', mbError, MB_OK);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+ ResultCode: Integer;
+ PowerShell: String;
+ Parameters: String;
+begin
+ Result := '';
+ { A reinstall must stop the local writer before Inno Setup overwrites app/runtime files. }
+ ServiceMayNeedRestart := True;
+ PowerShell := ExpandConstant('{sys}\\WindowsPowerShell\\v1.0\\powershell.exe');
+ Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$s=Get-Service -Name KramoLocalCRM -ErrorAction SilentlyContinue; if($s -and $s.Status -ne ''Stopped''){Stop-Service -Name KramoLocalCRM -Force -ErrorAction Stop; (Get-Service -Name KramoLocalCRM).WaitForStatus(''Stopped'',[TimeSpan]::FromSeconds(45))}"';
+ if not Exec(PowerShell, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  Result := 'Не вдалося запустити PowerShell для безпечної зупинки служби Kramo.'
+ else if ResultCode <> 0 then
+  Result := 'Не вдалося зупинити службу Kramo. Файли програми не змінено; перевірте службу та повторіть інсталяцію.';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+ if CurStep = ssInstall then
+  InstallFilesStarted := True;
+ if CurStep = ssDone then
+  SetupCompleted := True;
+end;
+
+procedure DeinitializeSetup();
+var
+ ResultCode: Integer;
+ PowerShell: String;
+begin
+ { If setup was cancelled before file replacement, bring the previous service back. }
+ if ServiceMayNeedRestart and not InstallFilesStarted and not SetupCompleted then
+ begin
+  PowerShell := ExpandConstant('{sys}\\WindowsPowerShell\\v1.0\\powershell.exe');
+  Exec(PowerShell, '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Start-Service -Name KramoLocalCRM -ErrorAction SilentlyContinue"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+ end;
 end;
