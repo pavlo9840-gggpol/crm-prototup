@@ -1246,7 +1246,7 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         self.assertIn("--host=127.0.0.1", service)
         self.assertIn("--port=8000", service)
         self.assertIn("KramoService.exe", installer)
-        self.assertIn("$Rng=[Security.Cryptography.RandomNumberGenerator]::Create()", installer)
+        self.assertIn("$Rng = [Security.Cryptography.RandomNumberGenerator]::Create()", installer)
         self.assertIn("$Rng.GetBytes($RandomBytes)", installer)
         self.assertNotIn("RandomNumberGenerator]::GetBytes(64)", installer)
         self.assertIn("diagnose.ps1", build)
