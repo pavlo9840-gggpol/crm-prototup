@@ -1180,6 +1180,30 @@ class SignedReleaseVerificationTests(SimpleTestCase):
                 verify_release(root, encoded_key, "9.9.9")
 
 
+    def test_linux_uninstaller_waits_for_service_shutdown_before_removing_program(self):
+        script = (ROOT / "deploy" / "linux" / "uninstall.sh").read_text(encoding="utf-8")
+        self.assertIn('systemctl cat "$SERVICE"', script)
+        self.assertIn('Служба існує поза керованим unit-файлом', script)
+        stop = script.index('systemctl stop "$SERVICE"')
+        poll = script.index('systemctl show --property=ActiveState --value "$SERVICE"', stop)
+        disable = script.index('systemctl disable "$SERVICE"', poll)
+        remove_unit = script.index('rm -f -- "$SERVICE_FILE"', disable)
+        reload_systemd = script.index('systemctl daemon-reload', remove_unit)
+        verify_load = script.index('systemctl show --property=LoadState --value "$SERVICE"', reload_systemd)
+        remove_program = script.index('rm -rf --one-file-system -- "$INSTALL_ROOT"', verify_load)
+        self.assertLess(stop, poll)
+        self.assertLess(poll, disable)
+        self.assertLess(disable, remove_unit)
+        self.assertLess(remove_unit, reload_systemd)
+        self.assertLess(reload_systemd, verify_load)
+        self.assertLess(verify_load, remove_program)
+        self.assertIn('[[ "$active_state" == "inactive" || "$active_state" == "failed" || -z "$active_state" ]]', script)
+        self.assertIn('[[ "$stopped" -eq 1 ]] || fail', script)
+        self.assertIn('[[ "$load_state" == "not-found" || -z "$load_state" ]] || fail', script)
+        self.assertIn('if [[ "$PURGE_DATA" -eq 1 ]]; then', script)
+        self.assertIn('Дані, конфігурація та системний користувач збережені', script)
+
+
 class WindowsDeploymentAssetsTests(SimpleTestCase):
     def test_windows_bundle_contains_embedded_runtime_and_service_assets(self):
         deploy = ROOT / "deploy" / "windows"
