@@ -38,7 +38,7 @@ def _decode_public_key(value):
 def signing_configuration_ready():
     try:
         _load_signing_key()
-    except LicenseIssuanceError:
+    except (LicenseIssuanceError, OSError, ValueError):
         return False
     return True
 
