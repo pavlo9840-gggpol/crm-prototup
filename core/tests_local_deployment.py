@@ -1244,7 +1244,7 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         self.assertIn("python-embed.zip", build)
         self.assertIn("python312._pth", build)
         self.assertIn("'scripts'", build)
-        self.assertIn("scripts\\\\verify_release.py", build)
+        self.assertIn("scripts\\verify_release.py", build)
         self.assertIn("publisher-only key and signing CLIs stay out of customer installs", build)
         self.assertIn("pip install", build)
         self.assertIn("manage.py serve", service)
