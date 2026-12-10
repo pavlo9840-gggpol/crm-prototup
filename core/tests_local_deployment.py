@@ -1270,6 +1270,7 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         license_config = (deploy / "license-config.json").read_text(encoding="utf-8")
         self.assertIn('"public_key"', license_config)
         self.assertIn("$env:KRAMO_LICENSE_PUBLIC_KEY", build)
+        self.assertIn("if (-not $LicensePublicKey", build)
         self.assertIn("license-config.json", build)
         self.assertIn("__LICENSE_PUBLIC_KEY__", service)
         self.assertIn('AUTOZAPAZ_REQUIRE_LICENSE=1', installer)
@@ -1277,6 +1278,7 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         self.assertIn("AUTOZAPAZ_LICENSE_PUBLIC_KEY=$LicensePublicKey", installer)
         self.assertIn("Publisher Ed25519 public key is not configured", installer)
         self.assertIn("Refusing an unsafe key replacement", installer)
+        self.assertIn("$EnvAcl.SetAccessRuleProtection($true, $false)", installer)
         self.assertIn('<env name="AUTOZAPAZ_REQUIRE_LICENSE" value="1"/>', service)
         self.assertIn('<env name="AUTOZAPAZ_LICENSE_PUBLIC_KEY" value="__LICENSE_PUBLIC_KEY__"/>', service)
 
