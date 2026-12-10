@@ -33,7 +33,7 @@ jobs:
         shell: pwsh
         env:
           KRAMO_LICENSE_PUBLIC_KEY: iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w
-        run: ./deploy/windows/build.ps1 -AppVersion '0.1.5'
+        run: ./deploy/windows/build.ps1 -AppVersion '0.1.6'
       - name: Compile installer
         shell: pwsh
         run: |
