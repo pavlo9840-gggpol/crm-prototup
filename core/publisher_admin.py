@@ -60,7 +60,7 @@ class PublisherLicenseForm(forms.ModelForm):
             )
             try:
                 self._issued_token = issue_license_token(candidate)
-            except LicenseIssuanceError as exc:
+            except (LicenseIssuanceError, OSError, ValueError) as exc:
                 self.add_error(None, str(exc))
         return cleaned
 
