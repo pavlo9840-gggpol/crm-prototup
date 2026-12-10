@@ -15,6 +15,6 @@
   <env name="DJANGO_ALLOWED_HOSTS" value="localhost,127.0.0.1,[::1]"/>
   <env name="AUTOZAPAZ_DATA_DIR" value="__DATA_DIR__"/>
   <env name="AUTOZAPAZ_BACKUP_DIR" value="__BACKUP_DIR__"/>
-  <env name="AUTOZAPAZ_REQUIRE_LICENSE" value="0"/>
+  <env name="AUTOZAPAZ_REQUIRE_LICENSE" value="1"/>
   <env name="AUTOZAPAZ_SECURE_COOKIES" value="0"/>
 </service>
