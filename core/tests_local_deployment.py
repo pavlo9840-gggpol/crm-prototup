@@ -1223,7 +1223,7 @@ class PublisherLicenseDeploymentTests(SimpleTestCase):
         self.assertIn("request.user.is_superuser", admin)
         self.assertIn("signing_configuration_ready()", admin)
         self.assertIn("if change:", admin)
-        self.assertIn("only internal notes can change", admin)
+        self.assertIn("Only internal notes can change", admin)
         self.assertIn("Закритий ключ має зберігатися поза каталогом програми.", issuer)
 
 
