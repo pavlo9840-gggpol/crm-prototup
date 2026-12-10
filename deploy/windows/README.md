@@ -6,6 +6,26 @@ The build script stages the official CPython 3.12 embeddable runtime, installs t
 
 The service listens only on 127.0.0.1:8000 and starts through the project's tested `manage.py serve` command. The installer includes a self-contained .NET 8 WinForms desktop shell with Microsoft Edge WebView2: users launch Kramo from the Start menu or desktop shortcut in a normal application window, without browser tabs or an address bar. During reinstall, Inno Setup first stops the existing KramoLocalCRM service and waits for the stopped state before replacing application/runtime files. If setup is cancelled before file replacement begins, it attempts to restart the previous service. The persistent ProgramData database, media, backups, environment file and existing stable-feed configuration are preserved. WebView2 Evergreen Runtime must be present on Windows; the desktop shell shows a clear installation prompt if it is missing. Application files and the embedded Python runtime are installed below Program Files; the database, media, backups and logs are intended to live below %ProgramData%\\Kramo. The installer writes a transcript to `%ProgramData%\\Kramo\\logs\\install.log`, verifies that Windows actually registered `KramoLocalCRM`, and shows the PowerShell installation output. Before Inno Setup removes installed program files, its uninstall preflight runs `uninstall.ps1` and requires successful service stop and service unregistration; if cleanup fails, uninstall is cancelled and the existing service is restarted when possible. The service wrapper is removed from ProgramData only after successful unregistration. Uninstall preserves the database, media, backups, environment and update configuration; business data is removed only by an explicit `-RemoveBusinessData` invocation of the script.
 
+## Бета-ліцензії та адмін-панель видавця
+
+Windows-інсталятор тепер працює лише з обов'язковою перевіркою ліцензії. Під час збірки передайте відкритий Ed25519-ключ через змінну середовища `KRAMO_LICENSE_PUBLIC_KEY`; він потрапить у клієнтський пакет як відкритий ключ. Якщо ключ не заданий або має неправильний формат, інсталятор відмовиться встановлювати програму. Це навмисний fail-closed захист: бета-збірка без налаштованого видавця не повинна ставати безстроковою безплатною версією.
+
+Згенерувати пару ключів можна один раз на захищеному комп'ютері видавця:
+
+```powershell
+python scripts/generate_license_keys.py --private-output C:\secure\kramo-license-private.pem --public-output C:\secure\kramo-license-public.txt
+$env:KRAMO_LICENSE_PUBLIC_KEY = (Get-Content C:\secure\kramo-license-public.txt -Raw).Trim()
+./deploy/windows/build.ps1 -AppVersion '0.1.6'
+```
+
+Закритий ключ шифрується паролем і не повинен потрапляти в Git, клієнтський інсталятор або комп'ютер клієнта. Публічний ключ не є секретом. Повторна інсталяція з іншим публічним ключем зупиняється, щоб не змінити довіру до видавця непомітно.
+
+Для видачі ключів додано окрему адмін-панель видавця за адресою `/publisher/`. Вона доступна лише суперкористувачу на сервері, де явно ввімкнено `KRAMO_LICENSE_PUBLISHER_ENABLED=1`, налаштовано `AUTOZAPAZ_LICENSE_PUBLIC_KEY`, `KRAMO_LICENSE_PRIVATE_KEY_FILE` і секрет `KRAMO_LICENSE_KEY_PASSWORD`. Файл закритого ключа має бути поза каталогом програми; на Linux — права `0600`. На клієнтській інсталяції режим видавця за замовчуванням вимкнений, а приватного ключа немає.
+
+У панелі адміністратор вводить назву бізнесу та UUID інсталяції з екрана активації, обирає тариф, кількість користувачів/робочих місць і дату завершення. Типовий тестовий термін — 30 днів. Кожен ключ прив'язаний до конкретної інсталяції, має підпис і обов'язкову дату завершення. Для продовження видається новий ключ; історія попередніх видач зберігається. Уже підписаний офлайн-ключ неможливо миттєво відкликати на комп'ютері, який не підключається до сервера; він перестає працювати після своєї дати завершення. Для негайного дистанційного блокування знадобиться окремий онлайн-контроль ліцензій.
+
+Після налаштування видавця створіть суперкористувача на окремому сервері, відкрийте `/publisher/`, створіть ліцензію та передайте отриманий ключ клієнту окремо від інсталятора. Не розміщуйте приватний ключ на сервері клієнтської програми.
+
 This is an initial packaging scaffold, not yet a production release. Before distributing it, the Windows build must pass and a clean Windows 10/11 acceptance test must verify first run, licensing, backup/restore, update/rollback and uninstall. SQLite remains single-PC only; no LAN access is supported.
 
 ## Windows updater — first controlled installation engine
