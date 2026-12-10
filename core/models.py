@@ -1,5 +1,6 @@
 import re
 import uuid
+from datetime import timedelta
 from decimal import Decimal
 from django.conf import settings
 from django.db import models
@@ -1473,6 +1474,41 @@ class StaffMembership(models.Model):
     def is_company_admin(self):
         return self.is_active and self.role in ("owner", "admin")
 
+
+
+def default_publisher_license_expiry():
+    return timezone.now() + timedelta(days=30)
+
+
+class PublisherLicense(models.Model):
+    """Publisher-side issuance ledger; never populated by customer installations."""
+    PLANS = [
+        ("start", "START"),
+        ("pro", "PRO"),
+        ("business", "BUSINESS"),
+    ]
+
+    license_id = models.UUIDField("ID ліцензії", default=uuid.uuid4, unique=True, editable=False)
+    customer_name = models.CharField("Назва клієнта", max_length=200)
+    installation_id = models.UUIDField("Код інсталяції")
+    plan = models.CharField("Тариф", max_length=20, choices=PLANS, default="start")
+    issued_at = models.DateTimeField("Видано", default=timezone.now, editable=False)
+    expires_at = models.DateTimeField("Діє до", default=default_publisher_license_expiry)
+    max_users = models.PositiveIntegerField("Максимум користувачів", default=2)
+    max_workstations = models.PositiveIntegerField("Максимум робочих місць", default=1)
+    features = models.JSONField("Додаткові модулі", default=list, blank=True)
+    token = models.TextField("Підписаний ключ", blank=True, editable=False)
+    created_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name="issued_kramo_licenses")
+    created_at = models.DateTimeField("Створено", auto_now_add=True)
+    notes = models.TextField("Внутрішні примітки", blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        verbose_name = "Видана ліцензія Kramo"
+        verbose_name_plural = "Видані ліцензії Kramo"
+
+    def __str__(self):
+        return f"{self.customer_name} · {self.plan.upper()} · {self.expires_at:%d.%m.%Y}"
 
 
 class LicenseActivation(models.Model):
