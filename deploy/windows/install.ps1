@@ -18,7 +18,7 @@ if(-not(Test-Path -LiteralPath $UpdateConfig)){
 if(-not(Test-Path -LiteralPath $LicenseConfig)){throw 'Publisher license public-key configuration is missing.'}
 $LicenseSettings=Get-Content -Raw -LiteralPath $LicenseConfig | ConvertFrom-Json
 $LicensePublicKey=[string]$LicenseSettings.public_key
-if($LicensePublicKey -notmatch '^[A-Za-z0-9_-]{43}
+if($LicensePublicKey.Length -ne 43 -or $LicensePublicKey -match '[^A-Za-z0-9_-]'){throw 'Publisher Ed25519 public key is not configured. This installer cannot be used for an unlicensed installation.'}
  $Rng=[Security.Cryptography.RandomNumberGenerator]::Create()
  $RandomBytes=New-Object byte[] 64
  try { $Rng.GetBytes($RandomBytes) } finally { $Rng.Dispose() }
