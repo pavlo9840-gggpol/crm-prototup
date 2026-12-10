@@ -28,14 +28,14 @@ def main():
     parser.add_argument("--customer", default="")
     parser.add_argument("--installation-id", required=True, help="UUID shown on the customer activation screen")
     parser.add_argument("--plan", choices=("start", "pro", "business"), required=True)
-    parser.add_argument("--days", type=int, default=0, help="0 = perpetual")
+    parser.add_argument("--days", type=int, default=30, help="License duration in days (default: 30; perpetual licenses are not issued by this tool)")
     parser.add_argument("--max-users", type=int, default=None)
     parser.add_argument("--max-workstations", type=int, default=None)
     parser.add_argument("--features", default="", help="Comma-separated feature identifiers")
     args = parser.parse_args()
 
-    if args.days < 0:
-        parser.error("days must be >= 0")
+    if not 1 <= args.days <= 3650:
+        parser.error("days must be between 1 and 3650; this issuer never creates perpetual licenses")
     plan_limits = PLAN_LIMITS[args.plan]
     args.max_users = args.max_users if args.max_users is not None else plan_limits["max_users"]
     args.max_workstations = (
@@ -68,7 +68,7 @@ def main():
         "customer": args.customer,
         "plan": args.plan,
         "issued_at": now.isoformat(),
-        "expires_at": (now + timedelta(days=args.days)).isoformat() if args.days else None,
+        "expires_at": (now + timedelta(days=args.days)).isoformat(),
         "max_users": args.max_users,
         "max_workstations": args.max_workstations,
         "features": selected_features,
