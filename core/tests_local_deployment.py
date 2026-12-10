@@ -331,7 +331,13 @@ id() {{
     case "$1" in
         cat) return 0 ;;
         stop) [[ {1 if fail_stop else 0} != 1 ]] ;;
-        show) printf 'inactive\\n' ;;
+        show)
+            case "$2" in
+                --property=ActiveState) printf 'inactive\\n' ;;
+                --property=LoadState) printf 'not-found\\n' ;;
+                *) return 1 ;;
+            esac
+            ;;
         *) return 0 ;;
     esac
 }}'''}
