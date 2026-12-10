@@ -36,11 +36,11 @@ def _decode_public_key(value):
 
 
 def signing_configuration_ready():
-    if not getattr(settings, "KRAMO_LICENSE_PUBLISHER_ENABLED", False):
+    try:
+        _load_signing_key()
+    except LicenseIssuanceError:
         return False
-    private_path = getattr(settings, "KRAMO_LICENSE_PRIVATE_KEY_FILE", "")
-    public_key = getattr(settings, "AUTOZAPAZ_LICENSE_PUBLIC_KEY", "")
-    return bool(private_path and Path(private_path).is_file() and public_key)
+    return True
 
 
 def _load_signing_key():
@@ -49,7 +49,10 @@ def _load_signing_key():
     private_path = getattr(settings, "KRAMO_LICENSE_PRIVATE_KEY_FILE", "")
     if not private_path:
         raise LicenseIssuanceError("Не задано KRAMO_LICENSE_PRIVATE_KEY_FILE.")
-    path = Path(private_path).expanduser().resolve()
+    supplied_path = Path(private_path).expanduser()
+    if supplied_path.is_symlink():
+        raise LicenseIssuanceError("Файл закритого ключа не може бути символічним посиланням.")
+    path = supplied_path.resolve()
     try:
         path.relative_to(Path(settings.BASE_DIR).resolve())
     except ValueError:
