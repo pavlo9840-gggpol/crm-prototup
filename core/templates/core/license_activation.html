@@ -7,7 +7,7 @@
   {% if activation %}
     <div class="card" style="background:#f5f8ff">
       <b>Збережена ліцензія:</b> {{ activation.license_id }} · {{ activation.get_plan_display }}<br>
-      {% if activation.expires_at %}Діє до: {{ activation.expires_at|date:"d.m.Y H:i" }}{% else %}Безстрокова ліцензія{% endif %}<br>
+      {% if activation.expires_at %}Діє до: {{ activation.expires_at|date:"d.m.Y H:i" }}{% else %}Потрібна повторна активація{% endif %}<br>
       Ліміт користувачів: {{ activation.max_users }} · Робочих місць: {{ activation.max_workstations }}
     </div>
   {% endif %}
