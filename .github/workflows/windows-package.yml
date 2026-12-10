@@ -22,13 +22,15 @@ jobs:
           architecture: x64
       - name: Install Inno Setup
         run: choco install innosetup --yes --no-progress
-      - name: Parse Windows updater PowerShell syntax
+      - name: Parse Windows deployment PowerShell syntax
         shell: pwsh
         run: |
-          $Tokens = $null
-          $Errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path ./deploy/windows/update.ps1), [ref]$Tokens, [ref]$Errors) | Out-Null
-          if ($Errors.Count -gt 0) { $Errors | Format-List | Out-String | Write-Error }
+          foreach ($File in @('./deploy/windows/build.ps1', './deploy/windows/install.ps1', './deploy/windows/update.ps1', './deploy/windows/uninstall.ps1')) {
+            $Tokens = $null
+            $Errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $File), [ref]$Tokens, [ref]$Errors) | Out-Null
+            if ($Errors.Count -gt 0) { $Errors | Format-List | Out-String | Write-Error }
+          }
       - name: Stage bundled runtime (CI-only license key)
         shell: pwsh
         env:
