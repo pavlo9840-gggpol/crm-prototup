@@ -40,10 +40,15 @@ $Pth = Join-Path $Runtime 'python312._pth'
 if (-not (Test-Path $Pth)) { throw 'Embedded Python path configuration missing.' }
 @('python312.zip', '.', 'Lib\site-packages', '..\app', 'import site') | Set-Content -Path $Pth -Encoding ASCII
 
-$Exclude = @('.git', '.github', 'venv', '.venv', '__pycache__', 'staticfiles', 'media', 'backups', 'deploy')
+$Exclude = @('.git', '.github', 'venv', '.venv', '__pycache__', 'staticfiles', 'media', 'backups', 'deploy', 'scripts')
 Get-ChildItem -Force $RepoRoot | Where-Object { $_.Name -notin $Exclude } | ForEach-Object {
     Copy-Item -Path $_.FullName -Destination $App -Recurse -Force
 }
+
+# Client updater needs the verifier; publisher-only key and signing CLIs stay out of customer installs.
+$ClientScripts = Join-Path $App 'scripts'
+New-Item -ItemType Directory -Force -Path $ClientScripts | Out-Null
+Copy-Item (Join-Path $RepoRoot 'scripts\\verify_release.py') $ClientScripts
 
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\service.xml') (Join-Path $Stage 'KramoService.xml')
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\install.ps1') $Stage
