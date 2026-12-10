@@ -29,8 +29,10 @@ jobs:
           $Errors = $null
           [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path ./deploy/windows/update.ps1), [ref]$Tokens, [ref]$Errors) | Out-Null
           if ($Errors.Count -gt 0) { $Errors | Format-List | Out-String | Write-Error }
-      - name: Stage bundled runtime
+      - name: Stage bundled runtime (CI-only license key)
         shell: pwsh
+        env:
+          KRAMO_LICENSE_PUBLIC_KEY: iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w
         run: ./deploy/windows/build.ps1 -AppVersion '0.1.5'
       - name: Compile installer
         shell: pwsh
@@ -41,7 +43,7 @@ jobs:
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Kramo-Windows-x64-build
+          name: Kramo-Windows-x64-ci-only
           path: deploy/windows/build/installer/*.exe
           if-no-files-found: error
           retention-days: 14
