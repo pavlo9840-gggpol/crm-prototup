@@ -1204,12 +1204,35 @@ class SignedReleaseVerificationTests(SimpleTestCase):
         self.assertIn('Дані, конфігурація та системний користувач збережені', script)
 
 
+class PublisherLicenseDeploymentTests(SimpleTestCase):
+    def test_offline_issuer_never_creates_perpetual_keys_by_default(self):
+        script = (ROOT / "scripts" / "issue_license.py").read_text(encoding="utf-8")
+        self.assertIn('parser.add_argument("--days", type=int, default=30', script)
+        self.assertIn('if not 1 <= args.days <= 3650:', script)
+        self.assertIn("this issuer never creates perpetual licenses", script)
+        self.assertIn('"expires_at": (now + timedelta(days=args.days)).isoformat()', script)
+
+    def test_publisher_admin_is_separate_and_disabled_by_default_on_customer_builds(self):
+        settings = (ROOT / "config" / "settings.py").read_text(encoding="utf-8")
+        urls = (ROOT / "config" / "urls.py").read_text(encoding="utf-8")
+        admin = (ROOT / "core" / "publisher_admin.py").read_text(encoding="utf-8")
+        issuer = (ROOT / "core" / "license_issuer.py").read_text(encoding="utf-8")
+        self.assertIn('KRAMO_LICENSE_PUBLISHER_ENABLED = os.environ.get("KRAMO_LICENSE_PUBLISHER_ENABLED", "0") == "1"', settings)
+        self.assertIn('KRAMO_LICENSE_PRIVATE_KEY_FILE = os.environ.get("KRAMO_LICENSE_PRIVATE_KEY_FILE", "")', settings)
+        self.assertIn('path("publisher/", publisher_admin_site.urls)', urls)
+        self.assertIn("request.user.is_superuser", admin)
+        self.assertIn("signing_configuration_ready()", admin)
+        self.assertIn("if change:", admin)
+        self.assertIn("only internal notes can change", admin)
+        self.assertIn("Закритий ключ має зберігатися поза каталогом програми.", issuer)
+
+
 class WindowsDeploymentAssetsTests(SimpleTestCase):
     def test_windows_bundle_contains_embedded_runtime_and_service_assets(self):
         deploy = ROOT / "deploy" / "windows"
         for relative in (
             "build.ps1", "service.xml", "install.ps1", "uninstall.ps1",
-            "Kramo.iss", "README.md", "diagnose.ps1",
+            "Kramo.iss", "README.md", "diagnose.ps1", "license-config.json",
         ):
             with self.subTest(asset=relative):
                 self.assertTrue((deploy / relative).is_file())
