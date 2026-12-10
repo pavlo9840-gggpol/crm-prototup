@@ -331,6 +331,7 @@ id() {{
     case "$1" in
         cat) return 0 ;;
         stop) [[ {1 if fail_stop else 0} != 1 ]] ;;
+        show) printf 'inactive\\n' ;;
         *) return 0 ;;
     esac
 }}'''}
@@ -379,7 +380,7 @@ userdel() {{ printf 'userdel %s\\n' "$*" >> {shlex.quote(str(log))}; }}
         self.assertIn("Не вдалося зупинити службу", completed.stderr)
         for path in paths.values():
             self.assertTrue(path.exists())
-        self.assertEqual(calls, ["systemctl stop autozapaz.service"])
+        self.assertEqual(calls, ["systemctl cat autozapaz.service", "systemctl stop autozapaz.service"])
 
     def test_uninstaller_rejects_symlinked_data_directory_before_stopping_service(self):
         temporary, completed, paths, root, calls = self._run_uninstaller(symlink_data=True)
@@ -402,7 +403,8 @@ userdel() {{ printf 'userdel %s\\n' "$*" >> {shlex.quote(str(log))}; }}
 
     def test_uninstaller_refuses_to_remove_files_when_systemctl_is_unavailable(self):
         script = (ROOT / "deploy/linux/uninstall.sh").read_text(encoding="utf-8")
-        self.assertIn('[[ -e "$SERVICE_FILE" ]] || systemctl cat "$SERVICE"', script)
+        self.assertIn('if systemctl cat "$SERVICE" >/dev/null 2>&1; then', script)
+        self.assertIn('[[ -e "$SERVICE_FILE" ]] || fail', script)
         self.assertIn('command -v systemctl >/dev/null 2>&1 || fail', script)
         self.assertLess(script.index('command -v systemctl'), script.index('if [[ -e "$SERVICE_FILE" ]]'))
         self.assertLess(script.index('command -v systemctl'), script.index('rm -rf --one-file-system -- "$INSTALL_ROOT"'))
@@ -1264,8 +1266,8 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         self.assertIn("Get-Service -Name $ServiceName", installer)
         self.assertIn("$ExistingService = Get-Service -Name $ServiceName", installer)
         self.assertIn("if ($ExistingService) {", installer)
-        self.assertLess(installer.index("$ExistingService=Get-Service -Name $ServiceName"), installer.index("if($ExistingService){"))
-        self.assertLess(installer.index("if($ExistingService){"), installer.index("& $ServiceExe uninstall"))
+        self.assertLess(installer.index("$ExistingService = Get-Service -Name $ServiceName"), installer.index("if ($ExistingService) {"))
+        self.assertLess(installer.index("if ($ExistingService) {"), installer.index("& $ServiceExe uninstall"))
         self.assertIn("Start-Transcript", installer)
         license_config = (deploy / "license-config.json").read_text(encoding="utf-8")
         self.assertIn('"public_key"', license_config)
@@ -1437,7 +1439,7 @@ class WindowsDesktopUpdateFeedTests(SimpleTestCase):
         build = (ROOT / "deploy" / "windows" / "build.ps1").read_text(encoding="utf-8")
         updater = (ROOT / "deploy" / "windows" / "update.ps1").read_text(encoding="utf-8")
         self.assertIn("update-config.json", build)
-        self.assertIn("if(-not(Test-Path -LiteralPath $UpdateConfig))", install)
+        self.assertIn("if (-not (Test-Path -LiteralPath $UpdateConfig)) {", install)
         self.assertIn("updater.json", updater)
         self.assertIn("AUTOZAPAZ_RELEASE_PUBLIC_KEY", updater)
         self.assertIn("BuiltinUsersSid", install)
