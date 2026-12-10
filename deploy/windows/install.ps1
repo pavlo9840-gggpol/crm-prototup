@@ -97,6 +97,14 @@ $Acl.SetAccessRule($SystemRule)
 $Acl.SetAccessRule($AdminRule)
 Set-Acl -Path $Data -AclObject $Acl
 
+$EnvAcl = Get-Acl -LiteralPath $EnvFile
+$EnvAcl.SetAccessRuleProtection($true, $false)
+$EnvSystemRule = New-Object System.Security.AccessControl.FileSystemAccessRule('SYSTEM', 'FullControl', 'Allow')
+$EnvAdminRule = New-Object System.Security.AccessControl.FileSystemAccessRule('Administrators', 'FullControl', 'Allow')
+$EnvAcl.SetAccessRule($EnvSystemRule)
+$EnvAcl.SetAccessRule($EnvAdminRule)
+Set-Acl -LiteralPath $EnvFile -AclObject $EnvAcl
+
 $ConfigAcl = Get-Acl -LiteralPath $UpdateConfig
 $UsersSid = New-Object System.Security.Principal.SecurityIdentifier([System.Security.Principal.WellKnownSidType]::BuiltinUsersSid, $null)
 $UsersReadRule = New-Object System.Security.AccessControl.FileSystemAccessRule($UsersSid, 'Read', 'Allow')
