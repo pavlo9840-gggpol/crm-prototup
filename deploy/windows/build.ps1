@@ -28,7 +28,38 @@ Copy-Item (Join-Path $RepoRoot 'deploy\windows\diagnose.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\update.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\update-config.json') $Stage
 $LicensePublicKey=$env:KRAMO_LICENSE_PUBLIC_KEY
-if($LicensePublicKey -and $LicensePublicKey -notmatch '^[A-Za-z0-9_-]{43}
+if($LicensePublicKey -and $LicensePublicKey -notmatch '^[A-Za-z0-9_-]{43} (Join-Path $RepoRoot 'deploy\windows\Kramo.iss') $Tools
+& (Join-Path $Runtime 'python.exe') (Join-Path $App 'manage.py') collectstatic --noinput
+if($LASTEXITCODE -ne 0){throw 'collectstatic failed in bundled runtime.'}
+& (Join-Path $Runtime 'python.exe') -c "import django,waitress,cryptography; print('Bundled runtime imports OK')"
+if($LASTEXITCODE -ne 0){throw 'Bundled runtime smoke test failed.'}
+$DesktopOutput=Join-Path $Stage 'desktop'
+New-Item -ItemType Directory -Force -Path $DesktopOutput | Out-Null
+$DesktopProject=Join-Path $PSScriptRoot 'desktop\Kramo.Desktop.csproj'
+& dotnet publish $DesktopProject --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false --output $DesktopOutput
+if($LASTEXITCODE -ne 0){throw 'Kramo desktop shell publish failed.'}
+if(-not(Test-Path (Join-Path $DesktopOutput 'Kramo.Desktop.exe'))){throw 'Kramo desktop executable was not produced.'}
+$WinSW=Join-Path $Stage 'KramoService.exe'
+Invoke-WebRequest -Uri "https://github.com/winsw/winsw/releases/download/$WinSWVersion/WinSW-x64.exe" -OutFile $WinSW
+if((Get-Item $WinSW).Length -lt 100000){throw 'Downloaded WinSW binary is unexpectedly small.'}
+Write-Host "Windows staging complete: $Stage"){throw 'KRAMO_LICENSE_PUBLIC_KEY must be a 32-byte Ed25519 public key encoded as Base64URL.'}
+@{public_key=$LicensePublicKey} | ConvertTo-Json | Set-Content -Path (Join-Path $Stage 'license-config.json') -Encoding ASCII
+Copy-Item (Join-Path $RepoRoot 'deploy\windows\Kramo.iss') $Tools
+& (Join-Path $Runtime 'python.exe') (Join-Path $App 'manage.py') collectstatic --noinput
+if($LASTEXITCODE -ne 0){throw 'collectstatic failed in bundled runtime.'}
+& (Join-Path $Runtime 'python.exe') -c "import django,waitress,cryptography; print('Bundled runtime imports OK')"
+if($LASTEXITCODE -ne 0){throw 'Bundled runtime smoke test failed.'}
+$DesktopOutput=Join-Path $Stage 'desktop'
+New-Item -ItemType Directory -Force -Path $DesktopOutput | Out-Null
+$DesktopProject=Join-Path $PSScriptRoot 'desktop\Kramo.Desktop.csproj'
+& dotnet publish $DesktopProject --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=None -p:DebugSymbols=false --output $DesktopOutput
+if($LASTEXITCODE -ne 0){throw 'Kramo desktop shell publish failed.'}
+if(-not(Test-Path (Join-Path $DesktopOutput 'Kramo.Desktop.exe'))){throw 'Kramo desktop executable was not produced.'}
+$WinSW=Join-Path $Stage 'KramoService.exe'
+Invoke-WebRequest -Uri "https://github.com/winsw/winsw/releases/download/$WinSWVersion/WinSW-x64.exe" -OutFile $WinSW
+if((Get-Item $WinSW).Length -lt 100000){throw 'Downloaded WinSW binary is unexpectedly small.'}
+Write-Host "Windows staging complete: $Stage"){throw 'KRAMO_LICENSE_PUBLIC_KEY must be a 32-byte Ed25519 public key encoded as Base64URL.'}
+@{public_key=$LicensePublicKey} | ConvertTo-Json | Set-Content -Path (Join-Path $Stage 'license-config.json') -Encoding ASCII
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\Kramo.iss') $Tools
 & (Join-Path $Runtime 'python.exe') (Join-Path $App 'manage.py') collectstatic --noinput
 if($LASTEXITCODE -ne 0){throw 'collectstatic failed in bundled runtime.'}
