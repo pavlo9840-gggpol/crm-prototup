@@ -46,7 +46,7 @@ def activate_license(request):
                     "features": claims["features"],
                 },
             )
-            messages.success(request, "Ліцензію АвтоЗапас успішно активовано.")
+            messages.success(request, "Ліцензію Kramo успішно активовано.")
             return redirect("dashboard")
 
     return render(request, "core/license_activation.html", {
