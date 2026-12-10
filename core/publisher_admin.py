@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 from django.utils import timezone
 
-from .license_entitlements import FEATURE_LABELS
+from .license_entitlements import FEATURE_LABELS, TEMPORARILY_DISABLED_FEATURES
 from .license_issuer import LicenseIssuanceError, issue_license_token, signing_configuration_ready
 from .models import PublisherLicense
 
@@ -15,7 +15,7 @@ from .models import PublisherLicense
 class PublisherLicenseForm(forms.ModelForm):
     features = forms.MultipleChoiceField(
         label="Додаткові модулі",
-        choices=sorted(FEATURE_LABELS.items()),
+        choices=sorted((key, label) for key, label in FEATURE_LABELS.items() if key not in TEMPORARILY_DISABLED_FEATURES),
         required=False,
         widget=forms.CheckboxSelectMultiple,
         help_text="Модулі додаються до можливостей вибраного тарифу.",
