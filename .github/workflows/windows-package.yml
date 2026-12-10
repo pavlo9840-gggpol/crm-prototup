@@ -34,7 +34,7 @@ jobs:
       - name: Stage bundled runtime (CI-only license key)
         shell: pwsh
         env:
-          KRAMO_LICENSE_PUBLIC_KEY: iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w
+          KRAMO_LICENSE_PUBLIC_KEY: iHmMn5GLrG5z-tD8yvHOmekuIXZ8-GCjHULK6ZvU-Oo
         run: ./deploy/windows/build.ps1 -AppVersion '0.1.6'
       - name: Compile installer
         shell: pwsh
