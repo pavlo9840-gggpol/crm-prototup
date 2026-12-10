@@ -28,7 +28,8 @@ Copy-Item (Join-Path $RepoRoot 'deploy\windows\diagnose.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\update.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\update-config.json') $Stage
 $LicensePublicKey=$env:KRAMO_LICENSE_PUBLIC_KEY
-if($LicensePublicKey -and $LicensePublicKey -notmatch '^[A-Za-z0-9_-]{43} (Join-Path $RepoRoot 'deploy\windows\Kramo.iss') $Tools
+if($LicensePublicKey -and ($LicensePublicKey.Length -ne 43 -or $LicensePublicKey -match '[^A-Za-z0-9_-]')){throw 'KRAMO_LICENSE_PUBLIC_KEY must be a 32-byte Ed25519 public key encoded as Base64URL.'}
+@{public_key=$LicensePublicKey} | ConvertTo-Json | Set-Content -Path (Join-Path $Stage 'license-config.json') -Encoding ASCII
 & (Join-Path $Runtime 'python.exe') (Join-Path $App 'manage.py') collectstatic --noinput
 if($LASTEXITCODE -ne 0){throw 'collectstatic failed in bundled runtime.'}
 & (Join-Path $Runtime 'python.exe') -c "import django,waitress,cryptography; print('Bundled runtime imports OK')"
