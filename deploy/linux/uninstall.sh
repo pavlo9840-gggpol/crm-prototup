@@ -35,7 +35,7 @@ if [[ -e "$SERVICE_FILE" ]]; then
     stopped=0
     for attempt in $(seq 1 30); do
         active_state="$(systemctl show --property=ActiveState --value "$SERVICE" 2>/dev/null || true)"
-        if [[ "$active_state" == "inactive" || "$active_state" == "failed" || -z "$active_state" ]]; then
+        if [[ "$active_state" == "inactive" || "$active_state" == "failed" ]]; then
             stopped=1
             break
         fi
@@ -46,7 +46,7 @@ if [[ -e "$SERVICE_FILE" ]]; then
     rm -f -- "$SERVICE_FILE"
     systemctl daemon-reload || fail "Не вдалося оновити конфігурацію systemd; файли програми та дані збережено."
     load_state="$(systemctl show --property=LoadState --value "$SERVICE" 2>/dev/null || true)"
-    [[ "$load_state" == "not-found" || -z "$load_state" ]] || fail "systemd усе ще бачить службу ($load_state); файли програми не видалялися."
+    [[ "$load_state" == "not-found" ]] || fail "systemd усе ще бачить службу ($load_state); файли програми не видалялися."
 fi
 if [[ -d "$INSTALL_ROOT" ]]; then rm -rf --one-file-system -- "$INSTALL_ROOT"; fi
 if [[ -d "$TRUSTED_VERIFIER_DIR" ]]; then rm -rf --one-file-system -- "$TRUSTED_VERIFIER_DIR"; fi
