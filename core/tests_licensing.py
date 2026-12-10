@@ -185,6 +185,15 @@ class PublisherLicenseIssuanceTests(SimpleTestCase):
             with self.assertRaisesRegex(LicenseIssuanceError, "не відповідають"):
                 issue_license_token(self.record())
 
+    def test_publisher_cannot_issue_temporarily_disabled_modules(self):
+        with self.settings(
+            KRAMO_LICENSE_PUBLISHER_ENABLED=True,
+            KRAMO_LICENSE_PRIVATE_KEY_FILE=str(self.private_path),
+            AUTOZAPAZ_LICENSE_PUBLIC_KEY=self.public_key,
+        ), patch.dict(os.environ, {"KRAMO_LICENSE_KEY_PASSWORD": self.password}):
+            with self.assertRaisesRegex(LicenseIssuanceError, "невідомі"):
+                issue_license_token(self.record(features=["service_workshop"]))
+
     def test_publisher_signing_is_disabled_on_customer_installations(self):
         with self.settings(
             KRAMO_LICENSE_PUBLISHER_ENABLED=False,
