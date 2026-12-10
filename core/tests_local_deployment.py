@@ -1197,9 +1197,9 @@ class SignedReleaseVerificationTests(SimpleTestCase):
         self.assertLess(remove_unit, reload_systemd)
         self.assertLess(reload_systemd, verify_load)
         self.assertLess(verify_load, remove_program)
-        self.assertIn('[[ "$active_state" == "inactive" || "$active_state" == "failed" || -z "$active_state" ]]', script)
+        self.assertIn('[[ "$active_state" == "inactive" || "$active_state" == "failed" ]]', script)
         self.assertIn('[[ "$stopped" -eq 1 ]] || fail', script)
-        self.assertIn('[[ "$load_state" == "not-found" || -z "$load_state" ]] || fail', script)
+        self.assertIn('[[ "$load_state" == "not-found" ]] || fail', script)
         self.assertIn('if [[ "$PURGE_DATA" -eq 1 ]]; then', script)
         self.assertIn('Дані, конфігурація та системний користувач збережені', script)
 
