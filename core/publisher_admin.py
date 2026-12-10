@@ -2,6 +2,9 @@ from django import forms
 from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.admin import AdminSite
+from datetime import timedelta
+from types import SimpleNamespace
+
 from django.utils import timezone
 
 from .license_entitlements import FEATURE_LABELS
@@ -38,6 +41,27 @@ class PublisherLicenseForm(forms.ModelForm):
                 value = cleaned.get(field)
                 if value is not None and value > limits[field]:
                     self.add_error(field, f"Ліміт тарифу {plan.upper()} — {limits[field]}.")
+        expires_at = cleaned.get("expires_at")
+        if expires_at:
+            if expires_at <= timezone.now():
+                self.add_error("expires_at", "Дата завершення має бути в майбутньому.")
+            elif expires_at > timezone.now() + timedelta(days=3650):
+                self.add_error("expires_at", "Строк ліцензії не може перевищувати 10 років.")
+        if not self.instance.pk and not self.errors:
+            candidate = SimpleNamespace(
+                license_id=self.instance.license_id,
+                customer_name=cleaned.get("customer_name"),
+                installation_id=cleaned.get("installation_id"),
+                plan=cleaned.get("plan"),
+                expires_at=expires_at,
+                max_users=cleaned.get("max_users"),
+                max_workstations=cleaned.get("max_workstations"),
+                features=cleaned.get("features") or [],
+            )
+            try:
+                self._issued_token = issue_license_token(candidate)
+            except LicenseIssuanceError as exc:
+                self.add_error(None, str(exc))
         return cleaned
 
 
@@ -83,11 +107,11 @@ class PublisherLicenseAdmin(admin.ModelAdmin):
         if change:
             # Issued claims and token are immutable. Only internal notes can change.
             return super().save_model(request, obj, form, change)
-        if not signing_configuration_ready():
-            raise LicenseIssuanceError("Видачу ліцензій не налаштовано на сервері видавця.")
+        if not getattr(form, "_issued_token", ""):
+            raise LicenseIssuanceError("Ключ не був підписаний. Перевірте конфігурацію видавця.")
         obj.issued_at = timezone.now()
         obj.created_by = request.user
-        obj.token = issue_license_token(obj)
+        obj.token = form._issued_token
         super().save_model(request, obj, form, change)
 
     def response_add(self, request, obj, post_url_continue=None):
