@@ -21,7 +21,7 @@ if(-not(Test-Path $EnvFile)){
  $RandomBytes=New-Object byte[] 64
  try { $Rng.GetBytes($RandomBytes) } finally { $Rng.Dispose() }
  $Secret=[Convert]::ToBase64String($RandomBytes)
- @("DJANGO_SECRET_KEY=$Secret","DJANGO_DEBUG=0","DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,[::1]","AUTOZAPAZ_DATA_DIR=$(Join-Path $Data 'data')","AUTOZAPAZ_BACKUP_DIR=$(Join-Path $Data 'backups')","AUTOZAPAZ_REQUIRE_LICENSE=0","AUTOZAPAZ_SECURE_COOKIES=0") | Set-Content -Path $EnvFile -Encoding ASCII
+ @("DJANGO_SECRET_KEY=$Secret","DJANGO_DEBUG=0","DJANGO_ALLOWED_HOSTS=localhost,127.0.0.1,[::1]","AUTOZAPAZ_DATA_DIR=$(Join-Path $Data 'data')","AUTOZAPAZ_BACKUP_DIR=$(Join-Path $Data 'backups')","AUTOZAPAZ_REQUIRE_LICENSE=1","AUTOZAPAZ_SECURE_COOKIES=0") | Set-Content -Path $EnvFile -Encoding ASCII
 }
 else {
  $ExistingSecret=(Get-Content $EnvFile | Where-Object {$_ -match '^DJANGO_SECRET_KEY='} | Select-Object -First 1)
@@ -60,7 +60,7 @@ $env:DJANGO_DEBUG='0'
 $env:DJANGO_ALLOWED_HOSTS='localhost,127.0.0.1,[::1]'
 $env:AUTOZAPAZ_DATA_DIR=Join-Path $Data 'data'
 $env:AUTOZAPAZ_BACKUP_DIR=Join-Path $Data 'backups'
-$env:AUTOZAPAZ_REQUIRE_LICENSE='0'
+$env:AUTOZAPAZ_REQUIRE_LICENSE='1'
 function Show-KramoServiceDiagnostics {
  Write-Host 'Kramo service status and recent logs:'
  try { & $ServiceExe status 2>&1 | ForEach-Object { Write-Host $_ } } catch {}
