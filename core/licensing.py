@@ -99,11 +99,11 @@ def verify_license_token(token, *, now=None, expected_installation_id=None):
         raise LicenseError("У ліцензії вказано невідомий тариф.")
 
     issued_at = _parse_datetime(claims.get("issued_at"), "issued_at")
-    expires_at = _parse_datetime(claims.get("expires_at"), "expires_at", optional=True)
+    expires_at = _parse_datetime(claims.get("expires_at"), "expires_at")
     current = now or timezone.now()
     if issued_at.timestamp() > current.timestamp() + 300:
         raise LicenseError("Дата видачі ліцензії знаходиться в майбутньому.")
-    if expires_at and expires_at <= current:
+    if expires_at <= current:
         raise LicenseError("Строк дії ліцензії завершився.")
 
     max_users = claims.get("max_users", 1)
