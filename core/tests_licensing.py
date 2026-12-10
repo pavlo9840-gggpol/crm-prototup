@@ -71,6 +71,11 @@ class OfflineLicenseValidationTests(SimpleTestCase):
             with self.assertRaises(LicenseError):
                 verify_license_token(self.make_token(expires_at=expired))
 
+    def test_perpetual_license_without_expiry_is_rejected(self):
+        with self.settings(AUTOZAPAZ_LICENSE_PUBLIC_KEY=self.public_key):
+            with self.assertRaisesRegex(LicenseError, "expires_at"):
+                verify_license_token(self.make_token(expires_at=None))
+
     def test_unknown_plan_and_invalid_limits_are_rejected(self):
         with self.settings(AUTOZAPAZ_LICENSE_PUBLIC_KEY=self.public_key):
             with self.assertRaises(LicenseError):
