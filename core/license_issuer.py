@@ -14,7 +14,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from django.conf import settings
 
-from .license_entitlements import FEATURE_LABELS, PLAN_LIMITS
+from .license_entitlements import FEATURE_LABELS, PLAN_LIMITS, TEMPORARILY_DISABLED_FEATURES
 
 
 class LicenseIssuanceError(ValueError):
@@ -101,7 +101,7 @@ def issue_license_token(record):
     if record.expires_at > now + timedelta(days=3650):
         raise LicenseIssuanceError("Строк ліцензії не може перевищувати 10 років.")
     features = record.features or []
-    if not isinstance(features, list) or any(not isinstance(item, str) or item not in FEATURE_LABELS for item in features):
+    if not isinstance(features, list) or any(not isinstance(item, str) or item not in FEATURE_LABELS or item in TEMPORARILY_DISABLED_FEATURES for item in features):
         raise LicenseIssuanceError("Список додаткових модулів містить невідомі значення.")
     try:
         installation_id = str(record.installation_id)
