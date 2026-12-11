@@ -1446,15 +1446,17 @@ class WindowsUpdaterTests(SimpleTestCase):
     def test_windows_updater_journals_exact_staged_paths_before_first_live_switch(self):
         script = (ROOT / "deploy" / "windows" / "update.ps1").read_text(encoding="utf-8")
         journal = script.index("$state.old_paths = $OldPaths")
-        journal_write = script.index("Set-Content -LiteralPath $StateFile", journal)
+        journal_write = script.index("Write-UpdateState $state", journal)
         switch_flag = script.index("$Switched = $true", journal_write)
         first_live_move = script.index("Move-Item -LiteralPath $live -Destination $failed", switch_flag)
         self.assertLess(journal, journal_write)
         self.assertLess(journal_write, switch_flag)
         self.assertLess(switch_flag, first_live_move)
-        self.assertIn("$state.new_paths = $NewPaths", script[journal:journal_write])
-        self.assertIn("$state.phase = 'files_staged'", script[journal:journal_write])
-        self.assertIn("ConvertTo-Json -Depth 6", script[journal:journal_write])
+        staged_journal = script[journal:journal_write]
+        self.assertIn("$state.new_paths = $NewPaths", staged_journal)
+        self.assertIn("$state.phase = 'files_staged'", staged_journal)
+        self.assertIn("function Write-UpdateState", script)
+        self.assertIn("ConvertTo-Json -Depth 6", script[script.index("function Write-UpdateState"):journal])
 
     def test_windows_updater_does_not_rollback_healthy_release_when_cleanup_fails(self):
         script = (ROOT / "deploy" / "windows" / "update.ps1").read_text(encoding="utf-8")
