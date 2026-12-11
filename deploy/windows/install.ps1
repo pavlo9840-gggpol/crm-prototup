@@ -81,12 +81,58 @@ $EnvLines += "AUTOZAPAZ_LICENSE_PUBLIC_KEY=$LicensePublicKey"
 $EnvLines += 'AUTOZAPAZ_REQUIRE_LICENSE=1'
 Set-Content -LiteralPath $EnvFile -Value $EnvLines -Encoding ASCII
 
+function Get-KramoEnvValue([string]$Name, [string]$DefaultValue = '') {
+    $Prefix = $Name + '='
+    $Line = $EnvLines | Where-Object { $_.StartsWith($Prefix, [StringComparison]::Ordinal) } | Select-Object -First 1
+    if ($null -eq $Line) { return $DefaultValue }
+    return $Line.Substring($Prefix.Length)
+}
+
+function ConvertTo-KramoXmlAttribute([string]$Value) {
+    $Escaped = [System.Security.SecurityElement]::Escape([string]$Value)
+    return $Escaped.Replace('"', '&quot;').Replace("'", '&apos;')
+}
+
+$DbEngine = Get-KramoEnvValue 'KRAMO_DB_ENGINE' 'sqlite'
+$DbName = Get-KramoEnvValue 'KRAMO_DB_NAME'
+$DbUser = Get-KramoEnvValue 'KRAMO_DB_USER'
+$DbPassword = Get-KramoEnvValue 'KRAMO_DB_PASSWORD'
+$DbHost = Get-KramoEnvValue 'KRAMO_DB_HOST'
+$DbPort = Get-KramoEnvValue 'KRAMO_DB_PORT' '5432'
+$DbSslMode = Get-KramoEnvValue 'KRAMO_DB_SSLMODE'
+$DbConnMaxAge = Get-KramoEnvValue 'KRAMO_DB_CONN_MAX_AGE' '60'
+if ($DbEngine -notin @('sqlite', 'postgres', 'postgresql')) { throw 'KRAMO_DB_ENGINE must be sqlite or postgresql.' }
+if ($DbEngine -in @('postgres', 'postgresql')) {
+    if (-not $DbName -or -not $DbUser -or -not $DbPassword -or -not $DbHost) {
+        throw 'PostgreSQL selected but KRAMO_DB_NAME, KRAMO_DB_USER, KRAMO_DB_PASSWORD or KRAMO_DB_HOST is missing.'
+    }
+}
+
 $ServiceTemplate = Join-Path $Root 'KramoService.xml'
 if (-not (Test-Path $ServiceTemplate)) { throw 'WinSW service configuration is missing.' }
 New-Item -ItemType Directory -Force -Path $ServiceHome | Out-Null
 Copy-Item -LiteralPath (Join-Path $Root 'KramoService.exe') -Destination $ServiceExe -Force
 $ServiceXml = Get-Content -Raw -Path $ServiceTemplate
-$ServiceXml = $ServiceXml.Replace('__LICENSE_PUBLIC_KEY__', $LicensePublicKey).Replace('__DJANGO_SECRET_KEY__', $Secret).Replace('__PYTHON_EXE__', $Python).Replace('__APP_DIR__', $App).Replace('__DATA_DIR__', (Join-Path $Data 'data')).Replace('__BACKUP_DIR__', (Join-Path $Data 'backups')).Replace('__LOG_DIR__', (Join-Path $Data 'logs'))
+$Replacements = @{
+    '__LICENSE_PUBLIC_KEY__' = $LicensePublicKey
+    '__DJANGO_SECRET_KEY__' = $Secret
+    '__PYTHON_EXE__' = $Python
+    '__APP_DIR__' = $App
+    '__DATA_DIR__' = (Join-Path $Data 'data')
+    '__BACKUP_DIR__' = (Join-Path $Data 'backups')
+    '__LOG_DIR__' = (Join-Path $Data 'logs')
+    '__KRAMO_DB_ENGINE__' = $DbEngine
+    '__KRAMO_DB_NAME__' = $DbName
+    '__KRAMO_DB_USER__' = $DbUser
+    '__KRAMO_DB_PASSWORD__' = $DbPassword
+    '__KRAMO_DB_HOST__' = $DbHost
+    '__KRAMO_DB_PORT__' = $DbPort
+    '__KRAMO_DB_SSLMODE__' = $DbSslMode
+    '__KRAMO_DB_CONN_MAX_AGE__' = $DbConnMaxAge
+}
+foreach ($Token in $Replacements.Keys) {
+    $ServiceXml = $ServiceXml.Replace($Token, (ConvertTo-KramoXmlAttribute $Replacements[$Token]))
+}
 Set-Content -Path (Join-Path $ServiceHome 'KramoService.xml') -Value $ServiceXml -Encoding UTF8
 
 $Acl = Get-Acl $Data
@@ -131,6 +177,14 @@ $env:AUTOZAPAZ_DATA_DIR = Join-Path $Data 'data'
 $env:AUTOZAPAZ_BACKUP_DIR = Join-Path $Data 'backups'
 $env:AUTOZAPAZ_LICENSE_PUBLIC_KEY = $LicensePublicKey
 $env:AUTOZAPAZ_REQUIRE_LICENSE = '1'
+$env:KRAMO_DB_ENGINE = $DbEngine
+$env:KRAMO_DB_NAME = $DbName
+$env:KRAMO_DB_USER = $DbUser
+$env:KRAMO_DB_PASSWORD = $DbPassword
+$env:KRAMO_DB_HOST = $DbHost
+$env:KRAMO_DB_PORT = $DbPort
+$env:KRAMO_DB_SSLMODE = $DbSslMode
+$env:KRAMO_DB_CONN_MAX_AGE = $DbConnMaxAge
 
 function Show-KramoServiceDiagnostics {
     Write-Host 'Kramo service status and recent logs:'
