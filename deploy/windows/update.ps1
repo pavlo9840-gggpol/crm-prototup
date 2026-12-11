@@ -22,6 +22,7 @@ $OldPaths = @{}
 $NewPaths = @{}
 $ServiceWasRunning = $false
 $Switched = $false
+$UpdateCommitted = $false
 
 function Stop-WithError([string]$Message) { throw "Оновлення Kramo зупинено: $Message" }
 function Write-UpdateLog([string]$Message) {
@@ -260,6 +261,10 @@ try {
     Start-Service -Name $ServiceName
     if (-not (Test-LocalHealth)) { Stop-WithError 'Нова версія не пройшла локальний HTTP health-check.' }
 
+    # The new release is committed only after its service answers the local
+    # health-check. Cleanup failures must never roll back a healthy release:
+    # the restore tree may already be partially removed at this point.
+    $UpdateCommitted = $true
     $state.phase = 'healthy'
     $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StateFile -Encoding UTF8
     if (Test-Path -LiteralPath $RestoreDirectory) {
@@ -272,6 +277,12 @@ try {
 catch {
     $failure = $_.Exception.Message
     Write-UpdateLog "ПОМИЛКА: $failure"
+    if ($UpdateCommitted) {
+        # Keep the working service online and retain the journal for manual
+        # cleanup/recovery. Never consume a possibly partial rollback tree.
+        Write-UpdateLog "ОНОВЛЕННЯ ВЖЕ ПІДТВЕРДЖЕНО HEALTH-CHECK; автоматичний відкат не запускається. Журнал залишено: $StateFile"
+        throw "Kramo оновлено успішно, але не вдалося очистити тимчасові файли. Служба залишена працювати; журнал оновлення збережено для діагностики: $failure"
+    }
     try {
         $service = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
         if ($service -and $service.Status -ne 'Stopped') {
