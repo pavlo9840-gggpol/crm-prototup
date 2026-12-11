@@ -4,6 +4,8 @@ from pathlib import Path
 from django.core.exceptions import ImproperlyConfigured
 from platformdirs import user_data_path
 
+from core.database_config import DatabaseConfigurationError, database_config_from_env
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 AUTOZAPAZ_DATA_DIR = Path(
     os.environ.get(
@@ -65,7 +67,10 @@ TEMPLATES = [{
     ]},
 }]
 WSGI_APPLICATION = "config.wsgi.application"
-DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": AUTOZAPAZ_DATA_DIR / "db.sqlite3"}}
+try:
+    DATABASES = {"default": database_config_from_env(AUTOZAPAZ_DATA_DIR, os.environ)}
+except DatabaseConfigurationError as exc:
+    raise ImproperlyConfigured(str(exc)) from exc
 LANGUAGE_CODE = "uk"
 TIME_ZONE = "Europe/Kyiv"
 USE_I18N = True
@@ -101,8 +106,8 @@ CSRF_TRUSTED_ORIGINS = [
 if not DEBUG:
     SECURE_CONTENT_TYPE_NOSNIFF = True
 
-# The bundled local Waitress server uses HTTP on loopback. Enable secure
-# cookies only when an HTTPS reverse proxy/terminator is configured.
+# Waitress remains bound to loopback; LAN clients must enter through a local
+# HTTPS reverse proxy rather than exposing plain HTTP or PostgreSQL.
 SECURE_LOCAL_COOKIES = os.environ.get("AUTOZAPAZ_SECURE_COOKIES", "0") == "1"
 SESSION_COOKIE_SECURE = SECURE_LOCAL_COOKIES
 CSRF_COOKIE_SECURE = SECURE_LOCAL_COOKIES
