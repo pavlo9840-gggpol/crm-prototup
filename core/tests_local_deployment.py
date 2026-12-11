@@ -1419,6 +1419,19 @@ class WindowsUpdaterTests(SimpleTestCase):
         self.assertIn("Стара версія не пройшла health-check після скасування оновлення", catch)
         self.assertIn("Попередня версія не пройшла health-check після відкату", catch)
 
+    def test_windows_updater_journals_exact_staged_paths_before_first_live_switch(self):
+        script = (ROOT / "deploy" / "windows" / "update.ps1").read_text(encoding="utf-8")
+        journal = script.index("$state.old_paths = $OldPaths")
+        journal_write = script.index("Set-Content -LiteralPath $StateFile", journal)
+        switch_flag = script.index("$Switched = $true", journal_write)
+        first_live_move = script.index("Move-Item -LiteralPath $live -Destination $failed", switch_flag)
+        self.assertLess(journal, journal_write)
+        self.assertLess(journal_write, switch_flag)
+        self.assertLess(switch_flag, first_live_move)
+        self.assertIn("$state.new_paths = $NewPaths", script[journal:journal_write])
+        self.assertIn("$state.phase = 'files_staged'", script[journal:journal_write])
+        self.assertIn("ConvertTo-Json -Depth 6", script[journal:journal_write])
+
     def test_windows_updater_does_not_rollback_healthy_release_when_cleanup_fails(self):
         script = (ROOT / "deploy" / "windows" / "update.ps1").read_text(encoding="utf-8")
         self.assertIn("$UpdateCommitted = $false", script)
