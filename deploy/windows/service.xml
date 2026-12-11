@@ -18,4 +18,12 @@
   <env name="AUTOZAPAZ_LICENSE_PUBLIC_KEY" value="__LICENSE_PUBLIC_KEY__"/>
   <env name="AUTOZAPAZ_REQUIRE_LICENSE" value="1"/>
   <env name="AUTOZAPAZ_SECURE_COOKIES" value="0"/>
+  <env name="KRAMO_DB_ENGINE" value="__KRAMO_DB_ENGINE__"/>
+  <env name="KRAMO_DB_NAME" value="__KRAMO_DB_NAME__"/>
+  <env name="KRAMO_DB_USER" value="__KRAMO_DB_USER__"/>
+  <env name="KRAMO_DB_PASSWORD" value="__KRAMO_DB_PASSWORD__"/>
+  <env name="KRAMO_DB_HOST" value="__KRAMO_DB_HOST__"/>
+  <env name="KRAMO_DB_PORT" value="__KRAMO_DB_PORT__"/>
+  <env name="KRAMO_DB_SSLMODE" value="__KRAMO_DB_SSLMODE__"/>
+  <env name="KRAMO_DB_CONN_MAX_AGE" value="__KRAMO_DB_CONN_MAX_AGE__"/>
 </service>
