@@ -1419,6 +1419,19 @@ class WindowsUpdaterTests(SimpleTestCase):
         self.assertIn("Стара версія не пройшла health-check після скасування оновлення", catch)
         self.assertIn("Попередня версія не пройшла health-check після відкату", catch)
 
+    def test_windows_updater_never_deletes_a_preexisting_recovery_journal(self):
+        script = (ROOT / "deploy" / "windows" / "update.ps1").read_text(encoding="utf-8")
+        stale_check = script.index("if (Test-Path -LiteralPath $StateFile)")
+        stale_error = script.index("Потрібна діагностика; повторний запуск заблоковано", stale_check)
+        state_create = script.index("$StateCreated = $true")
+        catch = script.index("catch {", state_create)
+        self.assertLess(stale_check, stale_error)
+        self.assertLess(stale_error, state_create)
+        self.assertIn("$StateCreated = $false", script)
+        self.assertEqual(script.count("if ($StateCreated -and (Test-Path -LiteralPath $StateFile))"), 3)
+        self.assertNotIn("if (Test-Path -LiteralPath $StateFile) { Remove-Item -LiteralPath $StateFile -Force }", script)
+        self.assertIn("if ($StateCreated -and (Test-Path -LiteralPath $StateFile))", script[catch:])
+
     def test_windows_updater_serializes_processes_and_writes_journal_atomically(self):
         script = (ROOT / "deploy" / "windows" / "update.ps1").read_text(encoding="utf-8")
         self.assertIn("[IO.File]::Open($LockFile, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)", script)
