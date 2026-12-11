@@ -233,6 +233,14 @@ try {
         Copy-Item -LiteralPath $new -Destination $stage -Recurse
         $NewPaths[$name] = $stage
     }
+    # Persist exact rollback/staging paths before the first live rename. If
+    # Windows is powered off mid-switch, the journal is sufficient to identify
+    # every old and staged directory without guessing from timestamps.
+    $state.old_paths = $OldPaths
+    $state.new_paths = $NewPaths
+    $state.phase = 'files_staged'
+    $state | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $StateFile -Encoding UTF8
+
     $Switched = $true
     foreach ($name in @('app','runtime','desktop')) {
         $live = Join-Path $InstallRoot $name
