@@ -16,6 +16,8 @@ $Release = (Resolve-Path -LiteralPath $ReleaseDirectory).Path
 $Stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $UpdateLog = Join-Path (Join-Path $DataRoot 'logs') "update-$Stamp.log"
 $StateFile = Join-Path $StateRoot 'update-state.json'
+$LockFile = Join-Path $StateRoot 'update.lock'
+$UpdateLock = $null
 $BackupPath = $null
 $RestoreDirectory = Join-Path $StateRoot "restore-$Stamp"
 $OldPaths = @{}
@@ -25,6 +27,22 @@ $Switched = $false
 $UpdateCommitted = $false
 
 function Stop-WithError([string]$Message) { throw "Оновлення Kramo зупинено: $Message" }
+function Write-UpdateState([object]$UpdateState) {
+    $temporaryState = Join-Path $StateRoot ("update-state.tmp-" + [Guid]::NewGuid().ToString('N'))
+    try {
+        $json = ConvertTo-Json -InputObject $UpdateState -Depth 8
+        Set-Content -LiteralPath $temporaryState -Value $json -Encoding UTF8
+        if (Test-Path -LiteralPath $StateFile -PathType Leaf) {
+            [IO.File]::Replace($temporaryState, $StateFile, $null)
+        } else {
+            [IO.File]::Move($temporaryState, $StateFile)
+        }
+    } finally {
+        if (Test-Path -LiteralPath $temporaryState) {
+            Remove-Item -LiteralPath $temporaryState -Force
+        }
+    }
+}
 function Write-UpdateLog([string]$Message) {
     $line = "[$(Get-Date -Format o)] $Message"
     Write-Host $line
@@ -125,6 +143,13 @@ try {
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         Stop-WithError 'Запустіть updater від імені адміністратора.'
     }
+    try {
+        # Exclusive file sharing prevents two elevated updater processes from
+        # racing through backup, service stop and live-directory replacement.
+        $UpdateLock = [IO.File]::Open($LockFile, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
+    } catch {
+        Stop-WithError 'Інший процес оновлення вже працює або файл блокування недоступний.'
+    }
     if (Test-Path -LiteralPath $StateFile) {
         Stop-WithError "Знайдено незавершене оновлення ($StateFile). Потрібна діагностика; повторний запуск заблоковано."
     }
@@ -173,7 +198,7 @@ try {
         old_sequence = $CurrentSequence; new_sequence = $NewSequence
         release = $Release; install_root = $InstallRoot
     }
-    $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StateFile -Encoding UTF8
+    Write-UpdateState $state
     $service = Get-Service -Name $ServiceName
     if ($service.Status -eq 'Running') {
         Stop-Service -Name $ServiceName -Force
@@ -201,13 +226,13 @@ try {
     Write-UpdateLog "Резервну копію створено та перевірено: $BackupPath"
     $state.backup = $BackupPath
     $state.phase = 'backup_verified'
-    $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StateFile -Encoding UTF8
+    Write-UpdateState $state
 
     # Prove that the verified archive can be fully restored before touching the
     # installed program. Rollback then consumes this isolated, already-checked tree.
     Invoke-BackupRestore $BackupPath $RestoreDirectory
     $state.phase = 'rollback_ready'
-    $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StateFile -Encoding UTF8
+    Write-UpdateState $state
     Write-UpdateLog "Ізольовану копію для відкату підготовлено: $RestoreDirectory"
 
     foreach ($name in @('release-manifest.json','release-manifest.sig')) {
@@ -239,7 +264,7 @@ try {
     $state.old_paths = $OldPaths
     $state.new_paths = $NewPaths
     $state.phase = 'files_staged'
-    $state | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $StateFile -Encoding UTF8
+    Write-UpdateState $state
 
     $Switched = $true
     foreach ($name in @('app','runtime','desktop')) {
@@ -255,7 +280,7 @@ try {
         Move-Item -LiteralPath $NewPaths[$name] -Destination $live
     }
     $state.phase = 'files_switched'
-    $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StateFile -Encoding UTF8
+    Write-UpdateState $state
 
     $NewPython = Join-Path $CurrentRuntime 'python.exe'
     & $NewPython $TrustedVerifier --release $InstallRoot --public-key $env:AUTOZAPAZ_RELEASE_PUBLIC_KEY
@@ -274,7 +299,7 @@ try {
     # the restore tree may already be partially removed at this point.
     $UpdateCommitted = $true
     $state.phase = 'healthy'
-    $state | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $StateFile -Encoding UTF8
+    Write-UpdateState $state
     if (Test-Path -LiteralPath $RestoreDirectory) {
         Remove-Item -LiteralPath $RestoreDirectory -Recurse -Force
     }
@@ -329,5 +354,6 @@ catch {
     throw "Оновлення скасовано. Попередню версію повернуто. Причина: $failure"
 }
 finally {
+    if ($UpdateLock) { $UpdateLock.Dispose() }
     try { Stop-Transcript | Out-Null } catch {}
 }
