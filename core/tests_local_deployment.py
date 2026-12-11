@@ -1419,6 +1419,17 @@ class WindowsUpdaterTests(SimpleTestCase):
         self.assertIn("Стара версія не пройшла health-check після скасування оновлення", catch)
         self.assertIn("Попередня версія не пройшла health-check після відкату", catch)
 
+    def test_windows_updater_serializes_processes_and_writes_journal_atomically(self):
+        script = (ROOT / "deploy" / "windows" / "update.ps1").read_text(encoding="utf-8")
+        self.assertIn("[IO.File]::Open($LockFile, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)", script)
+        self.assertIn("Інший процес оновлення вже працює", script)
+        self.assertIn("function Write-UpdateState", script)
+        self.assertIn("[IO.File]::Replace($temporaryState, $StateFile, $null)", script)
+        self.assertIn("[IO.File]::Move($temporaryState, $StateFile)", script)
+        self.assertIn("if ($UpdateLock) { $UpdateLock.Dispose() }", script)
+        self.assertNotIn("Set-Content -LiteralPath $StateFile", script)
+        self.assertGreaterEqual(script.count("Write-UpdateState $state"), 4)
+
     def test_windows_updater_journals_exact_staged_paths_before_first_live_switch(self):
         script = (ROOT / "deploy" / "windows" / "update.ps1").read_text(encoding="utf-8")
         journal = script.index("$state.old_paths = $OldPaths")
