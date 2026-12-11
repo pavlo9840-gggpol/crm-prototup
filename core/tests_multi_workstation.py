@@ -35,7 +35,20 @@ class DatabaseConfigurationTests(TestCase):
         self.assertEqual(config["OPTIONS"], {"sslmode": "require"})
         self.assertTrue(config["CONN_HEALTH_CHECKS"])
 
-    def test_postgresql_rejects_invalid_port_and_ssl_mode(self):
+    def test_remote_postgresql_requires_tls(self):
+        base = {
+            "KRAMO_DB_ENGINE": "postgresql",
+            "KRAMO_DB_NAME": "kramo",
+            "KRAMO_DB_USER": "kramo_app",
+            "KRAMO_DB_PASSWORD": "secret",
+            "KRAMO_DB_HOST": "db.internal",
+        }
+        with self.assertRaisesRegex(DatabaseConfigurationError, "SSL"):
+            database_config_from_env("/tmp", base)
+        secure = database_config_from_env("/tmp", {**base, "KRAMO_DB_SSLMODE": "verify-full"})
+        self.assertEqual(secure["OPTIONS"], {"sslmode": "verify-full"})
+
+    def test_postgresql_rejects_invalid_port_ssl_mode_and_connection_age(self):
         base = {
             "KRAMO_DB_ENGINE": "postgresql",
             "KRAMO_DB_NAME": "kramo",
@@ -47,6 +60,8 @@ class DatabaseConfigurationTests(TestCase):
             database_config_from_env("/tmp", {**base, "KRAMO_DB_PORT": "70000"})
         with self.assertRaisesRegex(DatabaseConfigurationError, "KRAMO_DB_SSLMODE"):
             database_config_from_env("/tmp", {**base, "KRAMO_DB_SSLMODE": "unsafe"})
+        with self.assertRaisesRegex(DatabaseConfigurationError, "KRAMO_DB_CONN_MAX_AGE"):
+            database_config_from_env("/tmp", {**base, "KRAMO_DB_CONN_MAX_AGE": "99999"})
 
     def test_unknown_database_engine_fails_closed(self):
         with self.assertRaisesRegex(DatabaseConfigurationError, "KRAMO_DB_ENGINE"):
