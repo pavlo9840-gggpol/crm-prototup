@@ -18,6 +18,7 @@ $UpdateLog = Join-Path (Join-Path $DataRoot 'logs') "update-$Stamp.log"
 $StateFile = Join-Path $StateRoot 'update-state.json'
 $LockFile = Join-Path $StateRoot 'update.lock'
 $UpdateLock = $null
+$StateCreated = $false
 $BackupPath = $null
 $RestoreDirectory = Join-Path $StateRoot "restore-$Stamp"
 $OldPaths = @{}
@@ -199,6 +200,7 @@ try {
         release = $Release; install_root = $InstallRoot
     }
     Write-UpdateState $state
+    $StateCreated = $true
     $service = Get-Service -Name $ServiceName
     if ($service.Status -eq 'Running') {
         Stop-Service -Name $ServiceName -Force
@@ -333,19 +335,19 @@ catch {
                 Remove-Item -LiteralPath $RestoreDirectory -Recurse -Force
             }
             Write-UpdateLog 'Відкат програмних файлів і даних виконано.'
-            if (Test-Path -LiteralPath $StateFile) { Remove-Item -LiteralPath $StateFile -Force }
+            if ($StateCreated -and (Test-Path -LiteralPath $StateFile)) { Remove-Item -LiteralPath $StateFile -Force }
         } elseif ($ServiceWasRunning) {
             Start-Service -Name $ServiceName
             if (-not (Test-LocalHealth)) { Stop-WithError 'Стара версія не пройшла health-check після скасування оновлення.' }
             if (Test-Path -LiteralPath $RestoreDirectory) {
                 Remove-Item -LiteralPath $RestoreDirectory -Recurse -Force
             }
-            if (Test-Path -LiteralPath $StateFile) { Remove-Item -LiteralPath $StateFile -Force }
+            if ($StateCreated -and (Test-Path -LiteralPath $StateFile)) { Remove-Item -LiteralPath $StateFile -Force }
         } else {
             if (Test-Path -LiteralPath $RestoreDirectory) {
                 Remove-Item -LiteralPath $RestoreDirectory -Recurse -Force
             }
-            if (Test-Path -LiteralPath $StateFile) { Remove-Item -LiteralPath $StateFile -Force }
+            if ($StateCreated -and (Test-Path -LiteralPath $StateFile)) { Remove-Item -LiteralPath $StateFile -Force }
         }
     } catch {
         Write-UpdateLog "КРИТИЧНО: автоматичний відкат не завершено: $($_.Exception.Message). Службу залишено зупиненою; backup=$BackupPath"
