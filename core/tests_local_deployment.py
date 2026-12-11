@@ -1419,6 +1419,24 @@ class WindowsUpdaterTests(SimpleTestCase):
         self.assertIn("Стара версія не пройшла health-check після скасування оновлення", catch)
         self.assertIn("Попередня версія не пройшла health-check після відкату", catch)
 
+    def test_windows_updater_does_not_rollback_healthy_release_when_cleanup_fails(self):
+        script = (ROOT / "deploy" / "windows" / "update.ps1").read_text(encoding="utf-8")
+        self.assertIn("$UpdateCommitted = $false", script)
+        health = script.index("if (-not (Test-LocalHealth)) { Stop-WithError 'Нова версія")
+        committed = script.index("$UpdateCommitted = $true", health)
+        cleanup = script.index("Remove-Item -LiteralPath $RestoreDirectory -Recurse -Force", committed)
+        catch = script.index("catch {", cleanup)
+        committed_guard = script.index("if ($UpdateCommitted)", catch)
+        stop_service = script.index("Stop-Service -Name $ServiceName -Force", committed_guard)
+        self.assertLess(health, committed)
+        self.assertLess(committed, cleanup)
+        self.assertLess(committed_guard, stop_service)
+        recovery_guard = script[committed_guard:stop_service]
+        self.assertIn("Журнал залишено", recovery_guard)
+        self.assertIn("Служба залишена працювати", recovery_guard)
+        self.assertNotIn("Restore-CustomerData", recovery_guard)
+        self.assertNotIn("Remove-Item -LiteralPath $StateFile", recovery_guard)
+
 class WindowsDesktopUpdateFeedTests(SimpleTestCase):
     def test_desktop_exposes_only_https_stable_feed_updates(self):
         desktop = ROOT / "deploy" / "windows" / "desktop" / "Program.cs"
