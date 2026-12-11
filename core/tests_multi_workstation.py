@@ -4,6 +4,9 @@ from unittest import TestCase
 from core.database_config import DatabaseConfigurationError, database_config_from_env
 
 
+ROOT = Path(__file__).resolve().parent.parent
+
+
 class DatabaseConfigurationTests(TestCase):
     def test_existing_installations_keep_sqlite_by_default(self):
         config = database_config_from_env("/srv/kramo-data", {})
@@ -66,3 +69,18 @@ class DatabaseConfigurationTests(TestCase):
     def test_unknown_database_engine_fails_closed(self):
         with self.assertRaisesRegex(DatabaseConfigurationError, "KRAMO_DB_ENGINE"):
             database_config_from_env("/tmp", {"KRAMO_DB_ENGINE": "mysql"})
+
+    def test_windows_service_receives_protected_database_settings(self):
+        service = (ROOT / "deploy/windows/service.xml").read_text(encoding="utf-8")
+        installer = (ROOT / "deploy/windows/install.ps1").read_text(encoding="utf-8")
+        for name in (
+            "KRAMO_DB_ENGINE", "KRAMO_DB_NAME", "KRAMO_DB_USER",
+            "KRAMO_DB_PASSWORD", "KRAMO_DB_HOST", "KRAMO_DB_PORT",
+            "KRAMO_DB_SSLMODE", "KRAMO_DB_CONN_MAX_AGE",
+        ):
+            self.assertIn(f'name="{name}"', service)
+            self.assertIn(f"'__{name}__'", installer)
+        self.assertIn("ConvertTo-KramoXmlAttribute", installer)
+        self.assertIn("SetAccessRuleProtection($true, $false)", installer)
+        self.assertIn("manage.py serve --host=127.0.0.1", service)
+        self.assertNotIn("0.0.0.0", service)
