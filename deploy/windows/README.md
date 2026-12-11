@@ -45,6 +45,7 @@ The updater:
 - fully extracts the verified backup into a new isolated rollback directory **before** staging or switching installed program files, so rollback does not depend on first-time ZIP extraction during a failure;
 - stages new app, embedded runtime and desktop files, records an update journal, runs migrations, Django checks and a local HTTP health-check; removes the temporary extracted rollback tree only after the new version passes health-check (the ZIP backup is retained);
 - on failure, stops the service, restores the previous program directories and restores database/media from the already-prepared isolated tree; it restarts the previous service only after rollback and checks its local HTTP health. If recovery itself fails, it leaves the service stopped and retains diagnostics and recovery material.
+- after the new service passes its local HTTP health-check, the release is committed. If deleting temporary rollback files or clearing the update journal then fails, the updater does **not** roll back a healthy installation or stop its service; it leaves the journal for operator diagnosis and keeps the verified ZIP backup.
 
 ### Preparing a signed Windows release
 
