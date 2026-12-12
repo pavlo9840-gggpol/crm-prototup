@@ -12,12 +12,12 @@
   <log mode="roll-by-size"><sizeThreshold>10240</sizeThreshold><keepFiles>8</keepFiles></log>
   <env name="DJANGO_SECRET_KEY" value="__DJANGO_SECRET_KEY__"/>
   <env name="DJANGO_DEBUG" value="0"/>
-  <env name="DJANGO_ALLOWED_HOSTS" value="localhost,127.0.0.1,[::1]"/>
+  <env name="DJANGO_ALLOWED_HOSTS" value="__DJANGO_ALLOWED_HOSTS__"/>\n  <env name="DJANGO_CSRF_TRUSTED_ORIGINS" value="__DJANGO_CSRF_TRUSTED_ORIGINS__"/>
   <env name="AUTOZAPAZ_DATA_DIR" value="__DATA_DIR__"/>
   <env name="AUTOZAPAZ_BACKUP_DIR" value="__BACKUP_DIR__"/>
   <env name="AUTOZAPAZ_LICENSE_PUBLIC_KEY" value="__LICENSE_PUBLIC_KEY__"/>
   <env name="AUTOZAPAZ_REQUIRE_LICENSE" value="1"/>
-  <env name="AUTOZAPAZ_SECURE_COOKIES" value="0"/>
+  <env name="AUTOZAPAZ_SECURE_COOKIES" value="__AUTOZAPAZ_SECURE_COOKIES__"/>\n  <env name="KRAMO_TRUST_PROXY_HEADERS" value="__KRAMO_TRUST_PROXY_HEADERS__"/>\n  <env name="KRAMO_HSTS_SECONDS" value="__KRAMO_HSTS_SECONDS__"/>
   <env name="KRAMO_DB_ENGINE" value="__KRAMO_DB_ENGINE__"/>
   <env name="KRAMO_DB_NAME" value="__KRAMO_DB_NAME__"/>
   <env name="KRAMO_DB_USER" value="__KRAMO_DB_USER__"/>
