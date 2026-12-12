@@ -25,7 +25,7 @@ jobs:
       - name: Parse Windows deployment PowerShell syntax
         shell: pwsh
         run: |
-          foreach ($File in @('./deploy/windows/build.ps1', './deploy/windows/install.ps1', './deploy/windows/update.ps1', './deploy/windows/uninstall.ps1')) {
+          foreach ($File in @('./deploy/windows/build.ps1', './deploy/windows/install.ps1', './deploy/windows/update.ps1', './deploy/windows/uninstall.ps1', './deploy/windows/configure-lan-firewall.ps1')) {
             $Tokens = $null
             $Errors = $null
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $File), [ref]$Tokens, [ref]$Errors) | Out-Null
