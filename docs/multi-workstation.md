@@ -85,9 +85,10 @@ KRAMO_DB_SSLMODE=disable
    AUTOZAPAZ_SECURE_COOKIES=1
    KRAMO_TRUST_PROXY_HEADERS=1
    KRAMO_HSTS_SECONDS=300
+   KRAMO_DESKTOP_URL=https://kramo.home.arpa/
    ```
 
-   Після цього повторно запустити інсталятор/перереєстрацію служби з тим самим перевіреним payload, щоб змінні потрапили в WinSW. Інсталятор відхилить ввімкнення proxy, якщо secure cookies, hostname або HTTPS CSRF origin не налаштовані.
+   Після цього повторно запустити інсталятор/перереєстрацію служби з тим самим перевіреним payload, щоб змінні потрапили в WinSW. `KRAMO_DESKTOP_URL` задає ту саму HTTPS-адресу для віконної оболонки Kramo на центральному ПК; інсталятор перевіряє, що hostname є в `DJANGO_ALLOWED_HOSTS`. Інсталятор відхилить ввімкнення proxy, якщо secure cookies, hostname або HTTPS CSRF origin не налаштовані.
 4. Переконатися, що Caddy слухає HTTPS і може звертатися лише до локального Waitress. Перевірити в браузері центрального ПК `https://kramo.home.arpa`.
 5. Експортувати тільки публічний кореневий сертифікат Caddy (з каталогу `pki/authorities/local/root.crt` у Caddy data directory). Перенести його на кожний керований робочий ПК захищеним способом і встановити в сховище довірених кореневих центрів Windows від імені адміністратора. **Не копіювати приватний ключ CA**.
 6. На центральному ПК виконати від адміністратора:
