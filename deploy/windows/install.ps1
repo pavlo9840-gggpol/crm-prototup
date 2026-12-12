@@ -83,6 +83,7 @@ $Defaults = @{
     'AUTOZAPAZ_SECURE_COOKIES' = '0'
     'KRAMO_TRUST_PROXY_HEADERS' = '0'
     'KRAMO_HSTS_SECONDS' = '0'
+    'KRAMO_DESKTOP_URL' = 'http://127.0.0.1:8000/'
 }
 foreach ($Name in $Defaults.Keys) {
     $HasSetting = $false
@@ -107,21 +108,50 @@ $CsrfOrigins = Get-KramoRawEnvValue 'DJANGO_CSRF_TRUSTED_ORIGINS'
 $SecureCookies = Get-KramoRawEnvValue 'AUTOZAPAZ_SECURE_COOKIES'
 $TrustProxy = Get-KramoRawEnvValue 'KRAMO_TRUST_PROXY_HEADERS'
 $HstsSeconds = Get-KramoRawEnvValue 'KRAMO_HSTS_SECONDS'
+$DesktopUrl = Get-KramoRawEnvValue 'KRAMO_DESKTOP_URL'
 if ($SecureCookies -notin @('0', '1')) { throw 'AUTOZAPAZ_SECURE_COOKIES must be 0 or 1.' }
 if ($TrustProxy -notin @('0', '1')) { throw 'KRAMO_TRUST_PROXY_HEADERS must be 0 or 1.' }
 if ($HstsSeconds -notmatch '^\d+$') { throw 'KRAMO_HSTS_SECONDS must be a non-negative integer.' }
+$DesktopUri = $null
+if (-not [Uri]::TryCreate($DesktopUrl, [UriKind]::Absolute, [ref]$DesktopUri)) {
+    throw 'KRAMO_DESKTOP_URL must be an absolute URL.'
+}
 if ($TrustProxy -eq '1') {
     if ($SecureCookies -ne '1') { throw 'HTTPS reverse proxy requires AUTOZAPAZ_SECURE_COOKIES=1.' }
     if ($AllowedHosts -eq 'localhost,127.0.0.1,[::1]' -or [string]::IsNullOrWhiteSpace($AllowedHosts)) {
         throw 'Set DJANGO_ALLOWED_HOSTS to the LAN hostname before enabling the HTTPS proxy.'
     }
     if ($CsrfOrigins -notmatch 'https://') { throw 'Set DJANGO_CSRF_TRUSTED_ORIGINS to the HTTPS LAN origin before enabling the proxy.' }
-} elseif ([int]$HstsSeconds -gt 0) {
-    throw 'KRAMO_HSTS_SECONDS must remain 0 until KRAMO_TRUST_PROXY_HEADERS=1.'
+    if ($DesktopUri.Scheme -ne 'https') { throw 'KRAMO_DESKTOP_URL must use HTTPS when the LAN proxy is enabled.' }
+    $DesktopHostAllowed = $false
+    foreach ($AllowedHost in $AllowedHosts.Split(',')) {
+        if ($AllowedHost.Trim() -eq $DesktopUri.Host) { $DesktopHostAllowed = $true; break }
+    }
+    if (-not $DesktopHostAllowed) { throw 'KRAMO_DESKTOP_URL host must also appear in DJANGO_ALLOWED_HOSTS.' }
+} else {
+    if ($DesktopUri.Scheme -ne 'http' -or $DesktopUri.Host -notin @('127.0.0.1', 'localhost') -or $DesktopUri.Port -ne 8000) {
+        throw 'Without the HTTPS proxy, KRAMO_DESKTOP_URL must use local Waitress at http://127.0.0.1:8000/.'
+    }
+    if ($SecureCookies -eq '1') { throw 'Secure cookies require KRAMO_TRUST_PROXY_HEADERS=1 and HTTPS.' }
+    if ([int]$HstsSeconds -gt 0) { throw 'KRAMO_HSTS_SECONDS must remain 0 until KRAMO_TRUST_PROXY_HEADERS=1.' }
 }
 $EnvLines += "AUTOZAPAZ_LICENSE_PUBLIC_KEY=$LicensePublicKey"
 $EnvLines += 'AUTOZAPAZ_REQUIRE_LICENSE=1'
 Set-Content -LiteralPath $EnvFile -Value $EnvLines -Encoding ASCII
+
+# The desktop shell reads only this non-secret URL configuration. In LAN mode it
+# must use the same HTTPS origin as browser clients, not the insecure loopback URL.
+$DesktopConfig = Join-Path $Data 'desktop.json'
+@{ app_url = $DesktopUri.AbsoluteUri } | ConvertTo-Json -Compress | Set-Content -LiteralPath $DesktopConfig -Encoding ASCII
+$DesktopAcl = Get-Acl -LiteralPath $DesktopConfig
+$DesktopAcl.SetAccessRuleProtection($true, $false)
+$DesktopSystemRule = New-Object System.Security.AccessControl.FileSystemAccessRule('SYSTEM', 'FullControl', 'Allow')
+$DesktopAdminRule = New-Object System.Security.AccessControl.FileSystemAccessRule('Administrators', 'FullControl', 'Allow')
+$DesktopUsersRule = New-Object System.Security.AccessControl.FileSystemAccessRule($UsersSid, 'Read', 'Allow')
+$DesktopAcl.SetAccessRule($DesktopSystemRule)
+$DesktopAcl.SetAccessRule($DesktopAdminRule)
+$DesktopAcl.SetAccessRule($DesktopUsersRule)
+Set-Acl -LiteralPath $DesktopConfig -AclObject $DesktopAcl
 
 function Get-KramoEnvValue([string]$Name, [string]$DefaultValue = '') {
     $Prefix = $Name + '='
