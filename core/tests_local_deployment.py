@@ -1456,7 +1456,7 @@ class WindowsUpdaterTests(SimpleTestCase):
         self.assertIn("$state.new_paths = $NewPaths", staged_journal)
         self.assertIn("$state.phase = 'files_staged'", staged_journal)
         self.assertIn("function Write-UpdateState", script)
-        self.assertIn("ConvertTo-Json -Depth 6", script[script.index("function Write-UpdateState"):journal])
+        self.assertIn("ConvertTo-Json -InputObject $UpdateState -Depth 8", script[script.index("function Write-UpdateState"):journal])
 
     def test_windows_updater_does_not_rollback_healthy_release_when_cleanup_fails(self):
         script = (ROOT / "deploy" / "windows" / "update.ps1").read_text(encoding="utf-8")
