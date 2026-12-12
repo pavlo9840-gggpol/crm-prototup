@@ -89,14 +89,30 @@ foreach ($Name in $Defaults.Keys) {
         $EnvLines += ($Name + '=' + $Defaults[$Name])
     }
 }
-$AllowedHosts = [string](($EnvLines | Where-Object { $_.StartsWith('DJANGO_ALLOWED_HOSTS=', [StringComparison]::Ordinal) } | Select-Object -First 1) -replace '^DJANGO_ALLOWED_HOSTS=', '')
-$CsrfOrigins = [string](($EnvLines | Where-Object { $_.StartsWith('DJANGO_CSRF_TRUSTED_ORIGINS=', [StringComparison]::Ordinal) } | Select-Object -First 1) -replace '^DJANGO_CSRF_TRUSTED_ORIGINS=', '')
-$SecureCookies = [string](($EnvLines | Where-Object { $_.StartsWith('AUTOZAPAZ_SECURE_COOKIES=', [StringComparison]::Ordinal) } | Select-Object -First 1) -replace '^AUTOZAPAZ_SECURE_COOKIES=', '')
-$TrustProxy = [string](($EnvLines | Where-Object { $_.StartsWith('KRAMO_TRUST_PROXY_HEADERS=', [StringComparison]::Ordinal) } | Select-Object -First 1) -replace '^KRAMO_TRUST_PROXY_HEADERS=', '')
-$HstsSeconds = [string](($EnvLines | Where-Object { $_.StartsWith('KRAMO_HSTS_SECONDS=', [StringComparison]::Ordinal) } | Select-Object -First 1) -replace '^KRAMO_HSTS_SECONDS=', '')
+function Get-KramoRawEnvValue([string]$Name) {
+    $Prefix = $Name + '='
+    $Line = $EnvLines | Where-Object { $_.StartsWith($Prefix, [StringComparison]::Ordinal) } | Select-Object -First 1
+    if ($null -eq $Line) { return '' }
+    return $Line.Substring($Prefix.Length)
+}
+$AllowedHosts = Get-KramoRawEnvValue 'DJANGO_ALLOWED_HOSTS'
+$CsrfOrigins = Get-KramoRawEnvValue 'DJANGO_CSRF_TRUSTED_ORIGINS'
+$SecureCookies = Get-KramoRawEnvValue 'AUTOZAPAZ_SECURE_COOKIES'
+$TrustProxy = Get-KramoRawEnvValue 'KRAMO_TRUST_PROXY_HEADERS'
+$HstsSeconds = Get-KramoRawEnvValue 'KRAMO_HSTS_SECONDS'
 if ($SecureCookies -notin @('0', '1')) { throw 'AUTOZAPAZ_SECURE_COOKIES must be 0 or 1.' }
 if ($TrustProxy -notin @('0', '1')) { throw 'KRAMO_TRUST_PROXY_HEADERS must be 0 or 1.' }
-if ($HstsSeconds -notmatch '^\\d+$EnvLines += "AUTOZAPAZ_LICENSE_PUBLIC_KEY=$LicensePublicKey"
+if ($HstsSeconds -notmatch '^\d+$') { throw 'KRAMO_HSTS_SECONDS must be a non-negative integer.' }
+if ($TrustProxy -eq '1') {
+    if ($SecureCookies -ne '1') { throw 'HTTPS reverse proxy requires AUTOZAPAZ_SECURE_COOKIES=1.' }
+    if ($AllowedHosts -eq 'localhost,127.0.0.1,[::1]' -or [string]::IsNullOrWhiteSpace($AllowedHosts)) {
+        throw 'Set DJANGO_ALLOWED_HOSTS to the LAN hostname before enabling the HTTPS proxy.'
+    }
+    if ($CsrfOrigins -notmatch 'https://') { throw 'Set DJANGO_CSRF_TRUSTED_ORIGINS to the HTTPS LAN origin before enabling the proxy.' }
+} elseif ([int]$HstsSeconds -gt 0) {
+    throw 'KRAMO_HSTS_SECONDS must remain 0 until KRAMO_TRUST_PROXY_HEADERS=1.'
+}
+$EnvLines += "AUTOZAPAZ_LICENSE_PUBLIC_KEY=$LicensePublicKey"
 $EnvLines += 'AUTOZAPAZ_REQUIRE_LICENSE=1'
 Set-Content -LiteralPath $EnvFile -Value $EnvLines -Encoding ASCII
 
