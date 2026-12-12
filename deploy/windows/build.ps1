@@ -56,6 +56,8 @@ Copy-Item (Join-Path $RepoRoot 'deploy\windows\install.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\uninstall.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\diagnose.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\update.ps1') $Stage
+Copy-Item (Join-Path $RepoRoot 'deploy\windows\configure-lan-firewall.ps1') $Stage
+Copy-Item (Join-Path $RepoRoot 'deploy\windows\Caddyfile.lan.example') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\update-config.json') $Stage
 @{ public_key = $LicensePublicKey } | ConvertTo-Json | Set-Content -Path (Join-Path $Stage 'license-config.json') -Encoding ASCII
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\Kramo.iss') $Tools
