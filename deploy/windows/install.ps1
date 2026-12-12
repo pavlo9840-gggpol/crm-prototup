@@ -85,7 +85,14 @@ $Defaults = @{
     'KRAMO_HSTS_SECONDS' = '0'
 }
 foreach ($Name in $Defaults.Keys) {
-    if (-not ($EnvLines | Where-Object { $_.StartsWith($Name + '=', [StringComparison]::Ordinal) })) {
+    $HasSetting = $false
+    foreach ($ExistingLine in $EnvLines) {
+        if ($ExistingLine.StartsWith($Name + '=', [StringComparison]::Ordinal)) {
+            $HasSetting = $true
+            break
+        }
+    }
+    if (-not $HasSetting) {
         $EnvLines += ($Name + '=' + $Defaults[$Name])
     }
 }
