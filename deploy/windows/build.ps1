@@ -49,6 +49,7 @@ Get-ChildItem -Force $RepoRoot | Where-Object { $_.Name -notin $Exclude } | ForE
 $ClientScripts = Join-Path $App 'scripts'
 New-Item -ItemType Directory -Force -Path $ClientScripts | Out-Null
 Copy-Item (Join-Path $RepoRoot 'scripts\verify_release.py') $ClientScripts
+Copy-Item (Join-Path $RepoRoot 'scripts\prepare_sqlite_migration.py') $ClientScripts
 
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\service.xml') (Join-Path $Stage 'KramoService.xml')
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\install.ps1') $Stage
