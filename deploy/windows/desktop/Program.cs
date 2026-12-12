@@ -37,8 +37,30 @@ internal sealed class UpdateConfig
 }
 internal sealed class MainForm : Form
 {
-    private static readonly Uri AppUri = new("http://127.0.0.1:8000/");
     private static readonly string DataRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Kramo");
+    private static readonly Uri AppUri = LoadAppUri();
+
+    private static Uri LoadAppUri()
+    {
+        var localFallback = new Uri("http://127.0.0.1:8000/");
+        var configPath = Path.Combine(DataRoot, "desktop.json");
+        if (!File.Exists(configPath)) return localFallback;
+        try
+        {
+            using var document = JsonDocument.Parse(File.ReadAllText(configPath));
+            if (!document.RootElement.TryGetProperty("app_url", out var value)) return localFallback;
+            var configured = value.GetString();
+            if (!Uri.TryCreate(configured, UriKind.Absolute, out var uri)) return localFallback;
+            if (!string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment)) return localFallback;
+            if (uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort) return uri;
+            if (uri.Scheme == Uri.UriSchemeHttp &&
+                (uri.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase) ||
+                 uri.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)) &&
+                uri.Port == 8000) return uri;
+        }
+        catch (Exception) { }
+        return localFallback;
+    }
     private static readonly string UpdateRoot = Path.Combine(DataRoot, "updates");
     private static readonly string UserUpdateRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Kramo", "updates");
     private static readonly string ConfigPath = Path.Combine(UpdateRoot, "updater.json");
@@ -97,7 +119,7 @@ internal sealed class MainForm : Form
         {
             _status.Text = "Відкриваємо робоче середовище…"; await _browser.EnsureCoreWebView2Async();
             _browser.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false; _browser.CoreWebView2.Settings.AreDevToolsEnabled = false; _browser.CoreWebView2.Settings.IsZoomControlEnabled = false;
-            _browser.CoreWebView2.NavigationStarting += (_, args) => { if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var target)) return; if (target.Host is "127.0.0.1" or "localhost") return; args.Cancel = true; try { Process.Start(new ProcessStartInfo(args.Uri) { UseShellExecute = true }); } catch { } };
+            _browser.CoreWebView2.NavigationStarting += (_, args) => { if (!Uri.TryCreate(args.Uri, UriKind.Absolute, out var target)) return; if (target.Scheme == AppUri.Scheme && target.Host.Equals(AppUri.Host, StringComparison.OrdinalIgnoreCase) && target.Port == AppUri.Port) return; args.Cancel = true; try { Process.Start(new ProcessStartInfo(args.Uri) { UseShellExecute = true }); } catch { } };
             _browser.Source = AppUri; _welcome.Visible = false; _browser.Visible = true; _connected = true;
             _updateTimer.Start(); _ = CheckForUpdatesAsync(false);
         }
