@@ -43,7 +43,7 @@ internal sealed class MainForm : Form
     private static Uri LoadAppUri()
     {
         var localFallback = new Uri("http://127.0.0.1:8000/");
-        var configPath = Path.Combine(DataRoot, "desktop.json");
+        var configPath = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "desktop.json"));
         if (!File.Exists(configPath)) return localFallback;
         try
         {
