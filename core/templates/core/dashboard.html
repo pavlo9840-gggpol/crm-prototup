@@ -1,11 +1,207 @@
-{% extends "core/base.html" %}{% block content %}<h2>Головна</h2>
-<div class="kpi"><div class="card">Продажі сьогодні<b>{{ today_total|floatformat:2 }} ₴</b></div>
-<div class="card">Чеків сьогодні<b>{{ today_count }}</b></div>
-<div class="card">Продажі за місяць<b>{{ month_total|floatformat:2 }} ₴</b></div>
-<div class="card {% if low_count %}low{% endif %}">Низький залишок<b>{{ low_count }}</b><a href="{% url 'inventory' %}?status=low">Переглянути</a></div>
-<div class="card {% if overdue_orders %}low{% endif %}">Товар чекає клієнтів<b>{{ waiting_orders }}</b>{% if overdue_orders %}<span class="err">відлік вичерпано: {{ overdue_orders }}</span> {% endif %}<a href="{% url 'orders' %}">Замовлення в дорозі</a></div></div>
-<div class="card"><h3>Продажі за 7 днів</h3><div class="bars">{% for b in bars %}<div>{{ b.sum|floatformat:0 }}<i style="height:{{ b.h }}px"></i>{{ b.day|date:"d.m" }}</div>{% endfor %}</div></div>
-<div class="card"><h3>Останні 10 продажів</h3><table><tr><th>Чек<th>Час<th>Касир<th class="n">Сума</tr>
-{% for s in last_sales %}<tr><td><a href="{% url 'sale_detail' s.pk %}">{{ s.number }}</a><td>{{ s.created_at|date:"d.m.Y H:i" }}<td>{{ s.cashier }}<td class="n">{{ s.total }} ₴</tr>{% endfor %}</table></div>
-<div class="card"><h3>Останні 10 змін запасів</h3><table><tr><th>Час<th>Товар<th>Тип<th class="n">Зміна<th class="n">Залишок</tr>
-{% for m in last_moves %}<tr><td>{{ m.created_at|date:"d.m.Y H:i" }}<td>{{ m.product.name }}<td>{{ m.get_movement_type_display }}<td class="n">{{ m.quantity_change|floatformat:"-3" }}<td class="n">{{ m.balance_after|floatformat:"-3" }}</tr>{% endfor %}</table></div>{% endblock %}
+{% extends "core/base.html" %}
+{% block title %}Операційний центр · {{ company_name|default:"Kramo" }}{% endblock %}
+{% block content %}
+<style>
+.dash-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin:2px 0 20px}
+.dash-kicker{font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:750;color:#8795a2;margin-bottom:6px}
+.dash-hero h2{font-size:27px;margin:0 0 5px;letter-spacing:-.04em}
+.dash-hero p{margin:0;color:var(--mute);font-size:13px}
+.dash-actions{display:flex;gap:8px;flex-wrap:wrap}
+.dash-shortcuts{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin:0 0 18px}
+.dash-shortcuts-label{font-size:12px;color:#929daa;margin-right:3px}
+.dash-shortcuts a{display:inline-flex;align-items:center;gap:7px;padding:8px 11px;border:1px solid #e3e8ec;border-radius:9px;background:#fff;color:#536575;text-decoration:none;font-size:12px;font-weight:600}
+.dash-shortcuts a:hover{background:#f6f8f9;border-color:#cbd7df;color:#36576f}
+.dash-profile-alerts{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin-bottom:17px}
+.dash-profile-alerts .card{margin:0;padding:13px 15px}
+.dash-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin-bottom:12px}
+.dash-kpi{background:#fff;border:1px solid var(--line);border-radius:13px;padding:15px 16px;min-width:0;box-shadow:var(--sh)}
+.dash-kpi-label{font-size:12px;color:#7d8996}
+.dash-kpi strong{display:block;font-size:25px;line-height:1.25;letter-spacing:-.04em;color:#2d4050;margin:5px 0;font-variant-numeric:tabular-nums}
+.dash-kpi a{font-size:11px;color:#71879a;text-decoration:none}
+.dash-kpi a:hover{text-decoration:underline}
+.dash-kpi.attention{background:#fffdfa}
+.dash-finance{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:18px}
+.dash-finance .card{margin:0;padding:12px 14px}
+.dash-finance span{font-size:11px;color:#8793a0}
+.dash-finance b{display:block;font-size:17px;color:#43596a;margin-top:4px;font-variant-numeric:tabular-nums}
+.dash-layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:15px;align-items:start}
+.dash-main,.dash-aside{display:grid;gap:14px;min-width:0}
+.dash-panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:17px;box-shadow:var(--sh);min-width:0}
+.dash-panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:13px}
+.dash-panel-head h3{margin:0}
+.dash-panel-head a{font-size:12px;color:#71879a;text-decoration:none}
+.dash-workflows{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.dash-workflow{display:flex;gap:10px;align-items:flex-start;padding:13px;border:1px solid #e8ecef;border-radius:11px;text-decoration:none;color:#3f5262;min-width:0}
+.dash-workflow:hover{background:#f8fafb;border-color:#d5e0e6}
+.dash-workflow .symbol{width:31px;height:31px;flex:0 0 31px;display:grid;place-items:center;border-radius:9px;background:#f0f4f6;font-size:16px}
+.dash-workflow b{display:block;font-size:12px;margin:1px 0 4px}
+.dash-workflow small{display:block;font-size:11px;line-height:1.4;color:#87929e}
+.dash-chart{display:flex;gap:10px;align-items:flex-end;height:132px;padding:8px 3px 0}
+.dash-chart>div{flex:1;min-width:0;text-align:center;font-size:10px;color:#929daa}
+.dash-chart i{display:block;max-width:42px;margin:6px auto 5px;background:linear-gradient(180deg,#a9bdc9,#6f8da1);border-radius:5px 5px 2px 2px;min-height:3px}
+.dash-chart b{font-size:10px;color:#647585;font-weight:600}
+.dash-list{display:grid;gap:0}
+.dash-list-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid #edf0f2;font-size:12px}
+.dash-list-row:last-child{border-bottom:0}
+.dash-list-row b{font-variant-numeric:tabular-nums;color:#405363}
+.dash-critical{display:grid;gap:9px}
+.dash-critical-row{display:flex;justify-content:space-between;gap:10px;padding-bottom:8px;border-bottom:1px solid #edf0f2;font-size:11px}
+.dash-critical-row:last-child{border:0;padding:0}
+.dash-critical-row b{white-space:nowrap;color:#596b7a}
+.dash-quick{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+.dash-quick a{padding:9px 10px;border:1px solid #e7ebee;border-radius:9px;text-decoration:none;color:#617282;font-size:11px;text-align:center}
+.dash-quick a:hover{background:#f7f9fa}
+.dash-moves{display:grid;gap:10px}
+.dash-move{padding-bottom:9px;border-bottom:1px solid #edf0f2;font-size:11px}
+.dash-move:last-child{border:0;padding:0}
+.dash-move b{display:block;color:#465a6b;font-size:12px;margin-bottom:2px}
+.dash-table{overflow-x:auto}
+.dash-table table{margin:0;box-shadow:none;border:0;border-radius:0;font-size:12px}
+.dash-table th{font-size:10px}
+.dash-table td,.dash-table th{padding:9px 10px}
+@media(max-width:1100px){.dash-layout{grid-template-columns:minmax(0,1fr) 280px}.dash-kpis,.dash-finance{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-workflows{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:800px){.dash-hero{align-items:flex-start;flex-direction:column}.dash-layout{grid-template-columns:1fr}.dash-aside{grid-template-columns:repeat(2,minmax(0,1fr))}.dash-hero h2{font-size:23px}}
+@media(max-width:520px){.dash-kpis,.dash-finance{grid-template-columns:1fr 1fr}.dash-workflows,.dash-aside{grid-template-columns:1fr}.dash-kpi strong{font-size:21px}.dash-panel{padding:13px}}
+</style>
+
+<header class="dash-hero">
+  <div>
+    <div class="dash-kicker">Kramo · операційний центр</div>
+    <h2>{{ business_profile.title }} · огляд</h2>
+    <p>{{ business_profile.subtitle }} · актуальна картина роботи магазину</p>
+  </div>
+  <div class="dash-actions">
+    <a class="btn" href="{% url 'pos' %}">＋ Новий продаж</a>
+    <a class="btn gray" href="{% url 'receive_home' %}">Приймання товару</a>
+  </div>
+</header>
+
+<div class="dash-shortcuts">
+  <span class="dash-shortcuts-label">Швидкий доступ</span>
+  {% if business_type == "auto_parts" %}
+    {% if dashboard_can_car_parts %}<a href="{% url 'car_parts' %}">🔧 Підбір за авто</a><a href="{% url 'catalogue_home' %}">Каталог запчастин</a>{% endif %}
+    {% if dashboard_can_supplier_prices %}<a href="{% url 'supplier_prices' %}">Прайси постачальників</a>{% endif %}
+    <a href="{% url 'inventory' %}">Залишки запчастин</a>
+  {% elif business_type == "grocery" %}
+    <a href="{% url 'product_list' %}">Асортимент і ціни</a>
+    {% if has_batch_tracking %}<a href="{% url 'stock_batches' %}">Партії та терміни</a>{% endif %}
+    <a href="{% url 'inventory' %}">Залишки</a>
+  {% elif business_type == "electronics" %}
+    <a href="{% url 'product_list' %}">Каталог техніки</a>
+    {% if has_serial_tracking %}<a href="{% url 'stock_serials' %}">Серійні номери / IMEI</a>{% endif %}
+    {% if dashboard_can_shipments %}<a href="{% url 'shipment_list' %}">Відправлення</a>{% endif %}
+  {% elif business_type == "online_store" %}
+    <a href="{% url 'orders' %}">Замовлення клієнтів</a>
+    {% if dashboard_can_shipments %}<a href="{% url 'shipment_list' %}">Відправлення</a>{% endif %}
+    <a href="{% url 'product_list' %}">Каталог товарів</a>
+  {% else %}
+    <a href="{% url 'product_list' %}">Каталог товарів</a>
+    <a href="{% url 'inventory' %}">Контроль залишків</a>
+    <a href="{% url 'customer_list' %}">Клієнти</a>
+  {% endif %}
+</div>
+
+{% if business_type == "grocery" and has_batch_tracking %}
+  <div class="dash-profile-alerts">
+    <div class="card {% if profile_expired_batches %}low{% endif %}">Прострочені партії <b>{{ profile_expired_batches|default:0 }}</b><a href="{% url 'stock_batches' %}">Перевірити →</a></div>
+    <div class="card {% if profile_expiring_batches %}low{% endif %}">Закінчується за 30 днів <b>{{ profile_expiring_batches|default:0 }}</b><a href="{% url 'stock_batches' %}">Контроль термінів →</a></div>
+  </div>
+{% elif business_type == "electronics" and has_serial_tracking %}
+  <div class="dash-profile-alerts">
+    <div class="card">Серійні одиниці на складі <b>{{ profile_serials_in_stock|default:0 }}</b><a href="{% url 'stock_serials' %}">Переглянути IMEI / номери →</a></div>
+  </div>
+{% elif business_type == "online_store" and dashboard_can_shipments %}
+  <div class="dash-profile-alerts">
+    <div class="card">Відправлення в роботі <b>{{ profile_shipments_in_work|default:0 }}</b><a href="{% url 'shipment_list' %}">Переглянути →</a></div>
+    <div class="card {% if profile_shipments_attention %}low{% endif %}">Потребують уваги <b>{{ profile_shipments_attention|default:0 }}</b><a href="{% url 'shipment_list' %}">Перевірити →</a></div>
+  </div>
+{% endif %}
+
+<section class="dash-kpis">
+  <div class="dash-kpi"><div class="dash-kpi-label">Продажі сьогодні</div><strong>{{ today_total|floatformat:2 }} ₴</strong><span class="muted">{{ today_count }} чеків</span></div>
+  <div class="dash-kpi"><div class="dash-kpi-label">Продажі за місяць</div><strong>{{ month_total|floatformat:2 }} ₴</strong><a href="{% url 'report_monthly' %}">Звіт за місяць →</a></div>
+  <div class="dash-kpi {% if low_count %}attention{% endif %}"><div class="dash-kpi-label">Потрібно поповнити</div><strong>{{ low_count }}</strong><a href="{% url 'inventory' %}?status=low">Перевірити залишки →</a></div>
+  <div class="dash-kpi {% if overdue_orders %}attention{% endif %}"><div class="dash-kpi-label">Замовлення для клієнтів</div><strong>{{ waiting_orders }}</strong>{% if overdue_orders %}<span class="err">Прострочених: {{ overdue_orders }}</span>{% endif %}<a href="{% url 'orders' %}">Відкрити замовлення →</a></div>
+</section>
+
+<section class="dash-finance">
+  <div class="card"><span>Борг клієнтів</span><b>{{ customer_debt|floatformat:2 }} ₴</b></div>
+  <div class="card"><span>Борг постачальникам</span><b>{{ supplier_debt|floatformat:2 }} ₴</b></div>
+  <div class="card"><span>Аванси клієнтів</span><b>{{ customer_advances|floatformat:2 }} ₴</b></div>
+  <div class="card"><span>Аванси постачальникам</span><b>{{ supplier_advances|floatformat:2 }} ₴</b></div>
+</section>
+
+<div class="dash-layout">
+  <section class="dash-main">
+    <div class="dash-panel">
+      <div class="dash-panel-head"><h3>Робочі процеси</h3><span class="muted" style="font-size:11px">Основні інструменти магазину</span></div>
+      <div class="dash-workflows">
+        <a class="dash-workflow" href="{% url 'orders' %}"><span class="symbol">🚚</span><span><b>Замовлення в дорозі</b><small>Контроль прибуття та видачі клієнтам</small></span></a>
+        <a class="dash-workflow" href="{% url 'inventory' %}"><span class="symbol">▦</span><span><b>Склад і залишки</b><small>Наявність, дефіцит і рух товарів</small></span></a>
+        <a class="dash-workflow" href="{% url 'product_list' %}"><span class="symbol">◇</span><span><b>Асортимент</b><small>Товари, характеристики та ціни</small></span></a>
+        {% if business_type != "auto_parts" and dashboard_can_supplier_prices %}
+          <a class="dash-workflow" href="{% url 'supplier_prices' %}"><span class="symbol">⌕</span><span><b>Прайси постачальників</b><small>Пошук і порівняння закупівельних цін</small></span></a>
+        {% endif %}
+        {% if dashboard_can_price_review %}
+          <a class="dash-workflow" href="{% url 'price_review' %}"><span class="symbol">↗</span><span><b>Контроль цін і маржі</b><small>Перевірка цін перед продажем</small></span></a>
+        {% endif %}
+        <a class="dash-workflow" href="{% url 'settlements_home' %}"><span class="symbol">₴</span><span><b>Взаєморозрахунки</b><small>Борги, аванси та платежі</small></span></a>
+      </div>
+    </div>
+
+    <div class="dash-panel">
+      <div class="dash-panel-head"><h3>Продажі за 7 днів</h3><a href="{% url 'report_daily' %}">Детальний звіт →</a></div>
+      <div class="dash-chart">{% for b in bars %}<div><b>{{ b.sum|floatformat:0 }} ₴</b><i style="height:{{ b.h }}px"></i>{{ b.day|date:"d.m" }}</div>{% endfor %}</div>
+    </div>
+
+    <div class="dash-panel">
+      <div class="dash-panel-head"><h3>Останні продажі</h3><a href="{% url 'sale_list' %}">Усі продажі →</a></div>
+      <div class="dash-table"><table><tr><th>Чек</th><th>Час</th><th>Касир</th><th class="n">Сума</th></tr>
+      {% for s in last_sales %}<tr><td><a href="{% url 'sale_detail' s.pk %}">{{ s.number }}</a></td><td>{{ s.created_at|date:"d.m.Y H:i" }}</td><td>{{ s.cashier }}</td><td class="n">{{ s.total }} ₴</td></tr>
+      {% empty %}<tr><td colspan="4" class="muted">Продажів поки немає.</td></tr>{% endfor %}</table></div>
+    </div>
+  </section>
+
+  <aside class="dash-aside">
+    <div class="dash-panel">
+      <div class="dash-panel-head"><h3>Потребує уваги</h3></div>
+      <div class="dash-list">
+        <div class="dash-list-row"><span>Низький залишок</span><b>{{ low_count }}</b></div>
+        <div class="dash-list-row"><span>Очікує видачі</span><b>{{ waiting_orders }}</b></div>
+        <div class="dash-list-row"><span>Прострочені замовлення</span><b class="{% if overdue_orders %}err{% endif %}">{{ overdue_orders }}</b></div>
+      </div>
+      {% if low_count %}<a class="btn gray sm" style="display:block;text-align:center;margin-top:10px" href="{% url 'inventory' %}?status=low">Перевірити дефіцит</a>{% endif %}
+      {% if overdue_orders %}<a class="btn red sm" style="display:block;text-align:center;margin-top:7px" href="{% url 'orders' %}">Прострочені замовлення</a>{% endif %}
+    </div>
+
+    <div class="dash-panel">
+      <div class="dash-panel-head"><h3>Критичні залишки</h3><a href="{% url 'inventory' %}?status=low">Усі →</a></div>
+      <div class="dash-critical">
+        {% for p in low_products %}
+          <div class="dash-critical-row"><span>{{ p.name }} <small class="muted">{{ p.sku }}</small></span><b class="{% if p.current_stock <= 0 %}err{% endif %}">{{ p.current_stock|floatformat:"-3" }} / {{ p.min_stock|floatformat:"-3" }}</b></div>
+        {% empty %}<div class="muted" style="font-size:12px">Немає товарів нижче мінімального залишку.</div>{% endfor %}
+      </div>
+    </div>
+
+    <div class="dash-panel">
+      <div class="dash-panel-head"><h3>Швидкі дії</h3></div>
+      <div class="dash-quick">
+        <a href="{% url 'product_new' %}">＋ Додати товар</a>
+        <a href="{% url 'purchase_new' %}">＋ Закупівля</a>
+        <a href="{% url 'customer_new' %}">＋ Клієнт</a>
+        <a href="{% url 'report_profit' %}">Прибуток</a>
+        <a href="{% url 'rates' %}">Курси валют</a>
+      </div>
+    </div>
+
+    <div class="dash-panel">
+      <div class="dash-panel-head"><h3>Останні рухи складу</h3><a href="{% url 'inventory_movements' %}">Усі →</a></div>
+      <div class="dash-moves">
+        {% for m in last_moves %}
+          <div class="dash-move"><b>{{ m.product.name }}</b><span class="muted">{{ m.created_at|date:"d.m.Y H:i" }} · {{ m.get_movement_type_display }}</span><div>Зміна: <strong>{{ m.quantity_change|floatformat:"-3" }}</strong> · Залишок: {{ m.balance_after|floatformat:"-3" }}</div></div>
+        {% empty %}<div class="muted" style="font-size:12px">Рухів товару поки немає.</div>{% endfor %}
+      </div>
+    </div>
+  </aside>
+</div>
+{% endblock %}

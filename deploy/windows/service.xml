@@ -1,0 +1,29 @@
+<service>
+  <id>KramoLocalCRM</id>
+  <name>Kramo CRM</name>
+  <description>Kramo local business management system</description>
+  <executable>__PYTHON_EXE__</executable>
+  <arguments>manage.py serve --host=127.0.0.1 --port=8000 --threads=8</arguments>
+  <workingdirectory>__APP_DIR__</workingdirectory>
+  <startmode>Automatic</startmode>
+  <stoptimeout>30sec</stoptimeout>
+  <onfailure action="restart" delay="5 sec"/>
+  <logpath>__LOG_DIR__</logpath>
+  <log mode="roll-by-size"><sizeThreshold>10240</sizeThreshold><keepFiles>8</keepFiles></log>
+  <env name="DJANGO_SECRET_KEY" value="__DJANGO_SECRET_KEY__"/>
+  <env name="DJANGO_DEBUG" value="0"/>
+  <env name="DJANGO_ALLOWED_HOSTS" value="__DJANGO_ALLOWED_HOSTS__"/>\n  <env name="DJANGO_CSRF_TRUSTED_ORIGINS" value="__DJANGO_CSRF_TRUSTED_ORIGINS__"/>
+  <env name="AUTOZAPAZ_DATA_DIR" value="__DATA_DIR__"/>
+  <env name="AUTOZAPAZ_BACKUP_DIR" value="__BACKUP_DIR__"/>
+  <env name="AUTOZAPAZ_LICENSE_PUBLIC_KEY" value="__LICENSE_PUBLIC_KEY__"/>
+  <env name="AUTOZAPAZ_REQUIRE_LICENSE" value="1"/>
+  <env name="AUTOZAPAZ_SECURE_COOKIES" value="__AUTOZAPAZ_SECURE_COOKIES__"/>\n  <env name="KRAMO_TRUST_PROXY_HEADERS" value="__KRAMO_TRUST_PROXY_HEADERS__"/>\n  <env name="KRAMO_HSTS_SECONDS" value="__KRAMO_HSTS_SECONDS__"/>
+  <env name="KRAMO_DB_ENGINE" value="__KRAMO_DB_ENGINE__"/>
+  <env name="KRAMO_DB_NAME" value="__KRAMO_DB_NAME__"/>
+  <env name="KRAMO_DB_USER" value="__KRAMO_DB_USER__"/>
+  <env name="KRAMO_DB_PASSWORD" value="__KRAMO_DB_PASSWORD__"/>
+  <env name="KRAMO_DB_HOST" value="__KRAMO_DB_HOST__"/>
+  <env name="KRAMO_DB_PORT" value="__KRAMO_DB_PORT__"/>
+  <env name="KRAMO_DB_SSLMODE" value="__KRAMO_DB_SSLMODE__"/>
+  <env name="KRAMO_DB_CONN_MAX_AGE" value="__KRAMO_DB_CONN_MAX_AGE__"/>
+</service>

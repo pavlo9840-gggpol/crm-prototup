@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "product": "Kramo",
+  "updates": {
+    "mode": "notify_and_require_customer_confirmation",
+    "channel": "stable",
+    "beta_channel_enabled": false,
+    "allow_customer_deferral": true,
+    "install_during_active_business_operations": false,
+    "require_backup_before_install": true,
+    "require_ed25519_signature": true,
+    "require_sha256_file_verification": true,
+    "require_monotonic_release_sequence": true,
+    "require_health_check_after_install": true,
+    "rollback_on_failed_health_check": true
+  }
+}

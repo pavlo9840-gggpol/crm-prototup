@@ -1,0 +1,98 @@
+#define MyAppName "Kramo CRM"
+#define MyAppVersion "0.1.6"
+#define MyAppPublisher "Kramo"
+#define PayloadDir AddBackslash(SourcePath) + "build\Kramo"
+[Setup]
+AppId={{8F9D53B2-5E72-4F9A-9A17-2B1C9D4E8A71}
+AppName={#MyAppName}
+AppVersion={#MyAppVersion}
+AppPublisher={#MyAppPublisher}
+DefaultDirName={autopf}\Kramo
+DefaultGroupName=Kramo CRM
+OutputDir=build\installer
+OutputBaseFilename=Kramo-Setup-{#MyAppVersion}-x64
+ArchitecturesAllowed=x64
+ArchitecturesInstallIn64BitMode=x64
+PrivilegesRequired=admin
+Compression=lzma2
+SolidCompression=yes
+WizardStyle=modern
+Uninstallable=yes
+[Dirs]
+Name: "{commonappdata}\Kramo"; Permissions: system-full admins-full
+Name: "{commonappdata}\Kramo\data"; Permissions: system-full admins-full
+Name: "{commonappdata}\Kramo\backups"; Permissions: system-full admins-full
+Name: "{commonappdata}\Kramo\logs"; Permissions: system-full admins-full
+[Files]
+Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+[Icons]
+Name: "{group}\Kramo CRM"; Filename: "{app}\desktop\Kramo.Desktop.exe"
+Name: "{autodesktop}\Kramo CRM"; Filename: "{app}\desktop\Kramo.Desktop.exe"; Tasks: desktopicon
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
+[Run]
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\install.ps1"""; Flags: waituntilterminated; StatusMsg: "Installing Kramo local service..."
+[Code]
+var
+ ServiceMayNeedRestart: Boolean;
+ InstallFilesStarted: Boolean;
+ SetupCompleted: Boolean;
+
+function InitializeSetup(): Boolean;
+begin
+ Result := IsWin64;
+ if not Result then MsgBox('Kramo CRM requires 64-bit Windows 10 or Windows 11.', mbError, MB_OK);
+end;
+
+function InitializeUninstall(): Boolean;
+var
+ ResultCode: Integer;
+ PowerShell: String;
+ Parameters: String;
+begin
+ Result := False;
+ PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+ Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\uninstall.ps1') + '"';
+ if Exec(PowerShell, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  Result := ResultCode = 0;
+ if not Result then
+  MsgBox('Не вдалося безпечно видалити службу Kramo. Видалення програми скасовано, файли програми та дані клієнта збережено. Перевірте журнал і повторіть спробу.', mbError, MB_OK);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+ ResultCode: Integer;
+ PowerShell: String;
+ Parameters: String;
+begin
+ Result := '';
+ { A reinstall must stop the local writer before Inno Setup overwrites app/runtime files. }
+ ServiceMayNeedRestart := True;
+ PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+ Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$s=Get-Service -Name KramoLocalCRM -ErrorAction SilentlyContinue; if($s -and $s.Status -ne ''Stopped''){Stop-Service -Name KramoLocalCRM -Force -ErrorAction Stop; (Get-Service -Name KramoLocalCRM).WaitForStatus(''Stopped'',[TimeSpan]::FromSeconds(45))}"';
+ if not Exec(PowerShell, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+  Result := 'Не вдалося запустити PowerShell для безпечної зупинки служби Kramo.'
+ else if ResultCode <> 0 then
+  Result := 'Не вдалося зупинити службу Kramo. Файли програми не змінено; перевірте службу та повторіть інсталяцію.';
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+ if CurStep = ssInstall then
+  InstallFilesStarted := True;
+ if CurStep = ssDone then
+  SetupCompleted := True;
+end;
+
+procedure DeinitializeSetup();
+var
+ ResultCode: Integer;
+ PowerShell: String;
+begin
+ { If setup was cancelled before file replacement, bring the previous service back. }
+ if ServiceMayNeedRestart and not InstallFilesStarted and not SetupCompleted then
+ begin
+  PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  Exec(PowerShell, '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Start-Service -Name KramoLocalCRM -ErrorAction SilentlyContinue"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+ end;
+end;

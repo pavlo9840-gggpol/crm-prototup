@@ -56,18 +56,157 @@ ul.errorlist{list-style:none;padding:0;margin:4px 0;color:var(--bad);font-size:1
 @media(max-width:800px){.burger{display:inline-block}.top b{display:none}.sidebar{position:fixed;left:0;top:54px;z-index:25;height:calc(100vh - 54px);transform:translateX(-102%);transition:transform .2s;box-shadow:6px 0 24px rgba(8,14,34,.25)}
 body.sb-open .sidebar{transform:none}main{padding:12px}table{display:block;overflow-x:auto}.top .who span{display:none}}
 @media print{.top,.sidebar,.msg{display:none!important}main{padding:0}.card{box-shadow:none}}
+
+.brand-lockup{display:flex;align-items:center;gap:9px}.brand-mark,.sidebar-brand>span{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:9px;background:#eaf0f3;color:#36576f;font-size:16px;font-weight:800}.brand-lockup small{font-size:12px;font-weight:500;color:#8792a0;margin-left:3px}.sidebar-brand{display:flex;align-items:center;gap:10px;padding:2px 10px 17px;margin-bottom:10px;border-bottom:1px solid var(--line)}.sidebar-brand div{display:grid;gap:1px}.sidebar-brand b{font-size:14px;color:#31495b}.sidebar-brand small{font-size:11px;color:#8b96a2}.top .brand-mark{width:28px;height:28px}/* Kramo visual refresh — quiet surfaces, clear hierarchy, consistent spacing */
+:root{--bg:#f5f6f8;--card:#fff;--ink:#202938;--mute:#748092;--line:#e7eaf0;--pri:#496b83;--pri2:#36576f;--pri-soft:#edf3f6;--ok:#43836b;--ok-soft:#edf6f1;--bad:#b85d58;--bad-soft:#fbefee;--warn:#9a7840;--warn-soft:#f8f3e9;--side:#fff;--r:14px;--sh:0 2px 10px rgba(27,39,51,.045);--ring:0 0 0 3px rgba(73,107,131,.18)}
+body{background:var(--bg);color:#263241}
+.top{height:60px;background:rgba(255,255,255,.96);color:var(--ink);border-bottom:1px solid var(--line);box-shadow:0 1px 4px rgba(27,39,51,.035);padding:0 22px;gap:10px}
+.top b{color:#263b4a;font-size:17px;letter-spacing:-.02em;margin-right:18px}
+.top a,.top button{color:#5d6a78;border-radius:9px}.top a:hover,.top button:hover{background:#f1f4f6;color:#263b4a}.top a.on{background:var(--pri-soft);color:var(--pri2)}
+.top .who{color:#657384}.top .who i{background:#e9eff3;color:#36576f}
+.top .rate{font-variant-numeric:tabular-nums}
+.shell{min-height:calc(100vh - 60px)}
+.sidebar{width:224px;top:60px;height:calc(100vh - 60px);padding:17px 12px;background:#fbfcfd;border-right:1px solid var(--line)}
+.sidebar:before{display:none}.sidebar-section-label{padding:5px 11px 10px;font-size:10px;letter-spacing:.11em;font-weight:800;color:#9aa5b1}
+.grp{margin:4px 0}
+.gh{padding:10px 11px;border-radius:10px;color:#536171;font-size:13px;font-weight:650}
+.gh .ic,.sidebar a.solo .ic{width:21px;filter:saturate(.65);font-size:15px}
+.gh:hover,.sidebar a:hover{background:#f0f3f5}
+.grp.act>.gh{color:#36576f}
+.gb{transition:max-height .22s ease}
+.gb a{margin:2px 0;padding:8px 10px 8px 40px;color:#697585;font-size:13px;border-radius:8px}
+.sidebar a.on{background:#eaf0f3;color:#34566e;box-shadow:none;font-weight:700}
+.sidebar a.solo{padding:10px 11px;border-radius:10px;color:#536171;font-size:13px}
+.sidebar a.solo.on{background:#eaf0f3;color:#34566e}
+main{padding:26px 30px;max-width:1600px}
+h2{font-size:24px;letter-spacing:-.035em;font-weight:700;color:#243342}
+h3{font-size:15px;letter-spacing:-.01em;color:#334252}
+.card,table,form.filter{border:1px solid var(--line);box-shadow:var(--sh);border-radius:14px}
+.card{padding:19px}
+th{background:#f7f8fa;color:#8792a0}
+td,th{border-bottom-color:#edf0f3}
+table tr:hover td{background:#fafbfc}
+.kpi .card{border-left:0;position:relative;padding:17px 18px 16px}
+.kpi .card:before{content:"";position:absolute;left:0;top:15px;bottom:15px;width:3px;border-radius:3px;background:#9bb0bf}
+.kpi .card.low:before{background:#c5a46d}
+.kpi b{font-size:27px;letter-spacing:-.035em;color:#253545}
+.btn,button.btn{border-radius:10px;box-shadow:none;font-weight:650}
+.btn{background:#496b83}.btn:hover{background:#36576f}
+.btn.gray{background:#fff;box-shadow:inset 0 0 0 1px #dce2e8;color:#526171}
+.btn.gray:hover{background:#f6f8f9}
+.btn.green{background:#4e846d}.btn.red{background:#b85d58}
+input,select,textarea{border-color:#dce2e8;border-radius:9px}
+input:focus,select:focus,textarea:focus{border-color:#8aa3b5}
+.msg{box-shadow:none;border:1px solid #dce7ed;border-left:3px solid var(--pri)}
+@media(max-width:800px){.sidebar{top:60px;height:calc(100vh - 60px)}main{padding:16px 13px}.top{padding:0 12px}}
+
+/* Kramo comfort palette: reduce large pure-white surfaces without lowering text contrast. */
+:root{--bg:#e9edef;--card:#f1f3f4;--ink:#25313b;--mute:#65727d;--line:#d9dfe3;--side:#edf0f2;--pri:#496b83;--pri2:#36576f;--pri-soft:#e2e9ed;--sh:0 1px 5px rgba(29,43,53,.055);--ring:0 0 0 3px rgba(73,107,131,.2)}
+body{background:var(--bg);color:#26343e}
+.top{background:#f0f2f3;color:var(--ink);border-bottom-color:#d8dfe3;box-shadow:0 1px 3px rgba(25,39,49,.04)}
+.top a:hover,.top button:hover{background:#e4e9ec}
+.top .who i{background:#dfe7eb;color:#36576f}
+.sidebar{background:var(--side);border-right-color:var(--line)}
+.sidebar-brand{border-bottom-color:#d7dee2}
+.gh{color:#4e5d68}
+.gh:hover,.sidebar a:hover{background:#e3e9ec}
+.grp.act>.gh{color:#34566e}
+.gb a{color:#596873}
+.sidebar a.on,.sidebar a.solo.on{background:#dce6eb;color:#294b61;box-shadow:inset 3px 0 #587b91}
+main{background:transparent}
+.card,table,form.filter{background:var(--card);border-color:var(--line);box-shadow:var(--sh)}
+th{background:#e8edef;color:#596873}
+td,th{border-bottom-color:#e0e5e8}
+table tr:hover td{background:#e9eef0}
+input,select,textarea{background:#f7f8f8;color:#26343e;border-color:#d1d9de}
+input:focus,select:focus,textarea:focus{background:#fafbfb}
+.btn.gray{background:#e9edef;box-shadow:inset 0 0 0 1px #d1d9de}
+.btn.gray:hover{background:#e0e7ea}
+.msg{background:#eef2f3}
+.kpi .card:before{background:#8ca5b4}
+.tag{background:#e3e8eb;color:#344550}
+@media(prefers-reduced-motion:reduce){.gb,.sidebar,.gh i{transition:none!important}}
+
+/* Dashboard cards have their own component styles; keep them on the same low-glare palette. */
+main .dash-kpi,main .dash-panel,main .dash-shortcuts a{background:var(--card)!important;border-color:var(--line)}
+main .dash-kpi.attention{background:var(--card)!important}
+main .dash-workflow{background:var(--pri-soft);border-color:var(--line)}
+main .dash-workflow:hover{background:color-mix(in srgb,var(--pri) 16%,var(--card));border-color:var(--line)}
+main .dash-panel-head a,main .dash-kpi a{color:var(--pri)}
+</style><style id="company-theme">{{ theme_css|safe }}</style>
+<style id="kramo-workspace-polish">
+/* Shared finishing layer for legacy operational pages; colors follow the active company palette. */
+main{color:var(--ink)}
+main h2{color:var(--ink);font-weight:720;letter-spacing:-.035em}
+main h3{color:var(--ink);font-weight:680}
+main p{color:inherit}
+main .muted,main small,main .helptext{color:var(--mute)}
+main a:not(.btn){color:var(--pri)}
+main .card,main table,main form.filter,main fieldset.card{background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:var(--sh)}
+main form.filter{gap:10px;padding:13px 14px;align-items:end}
+main form.filter label{display:grid;gap:5px;color:var(--mute);font-size:12px;font-weight:650}
+main input:not([type=checkbox]):not([type=radio]),main select,main textarea{background:color-mix(in srgb,var(--card) 84%,var(--bg));color:var(--ink);border-color:var(--line);min-height:38px}
+main input::placeholder,main textarea::placeholder{color:var(--mute);opacity:.8}
+main input:focus,main select:focus,main textarea:focus{background:var(--card);border-color:var(--pri);box-shadow:var(--ring)}
+main th{background:color-mix(in srgb,var(--card) 70%,var(--bg));color:var(--mute);border-bottom-color:var(--line)}
+main td,main th{border-bottom-color:var(--line)}
+main table tr:hover td{background:color-mix(in srgb,var(--pri-soft) 38%,var(--card))}
+main .btn.gray{background:color-mix(in srgb,var(--card) 72%,var(--bg));color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+main .btn.gray:hover{background:var(--pri-soft);color:var(--ink)}
+main .kpi .card,main .cards .card{background:var(--card);color:var(--mute);border-color:var(--line)}
+main .kpi b,main .cards b{color:var(--ink)}
+main .tag{background:var(--pri-soft);color:var(--pri)}
+main .tag.ok{background:var(--ok-soft);color:var(--ok)}
+main .tag.warn{background:var(--warn-soft);color:var(--warn)}
+main .tag.bad{background:var(--bad-soft);color:var(--bad)}
+main fieldset{min-width:0;border-color:var(--line);border-radius:12px}
+main legend{padding:0 7px;color:var(--ink)}
+main hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+main pre{background:color-mix(in srgb,var(--card) 72%,var(--bg))!important;color:var(--ink);border:1px solid var(--line)}
+.page-intro{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;margin:0 0 18px}
+.page-intro p{margin:5px 0 0;color:var(--mute);font-size:13px}
+.page-actions{display:flex;gap:8px;flex-wrap:wrap}
+.page-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px}
+.page-panel{padding:18px;border:1px solid var(--line);border-radius:14px;background:var(--card);box-shadow:var(--sh)}
+.page-panel h3{margin:0 0 7px}
+.page-panel p{margin:0 0 14px;color:var(--mute);font-size:13px}
+.page-panel .page-actions{margin-top:14px}
+.table-wrap{max-width:100%;overflow-x:auto;border-radius:var(--r)}
+@media(max-width:700px){.page-intro{align-items:stretch;flex-direction:column}.page-actions .btn{flex:1;text-align:center}main form.filter{align-items:stretch}main form.filter>*{min-width:min(100%,150px)}}
+/* Dashboard and detailed form components use the same saved customer palette. */
+.dash-kicker,.dash-shortcuts-label,.dash-kpi-label,.dash-kpi a,.dash-finance span,.dash-panel-head a,.dash-workflow small,.dash-chart>div,.dash-chart b,.dash-critical-row small{color:var(--mute)!important}
+.dash-shortcuts a,.dash-quick a{background:var(--card)!important;border-color:var(--line)!important;color:var(--ink)!important}
+.dash-shortcuts a:hover,.dash-quick a:hover,.dash-workflow:hover{background:var(--pri-soft)!important;border-color:var(--pri)!important;color:var(--ink)!important}
+.dash-kpi,.dash-panel{background:var(--card)!important;border-color:var(--line)!important;color:var(--ink)}
+.dash-kpi strong,.dash-finance b,.dash-list-row b,.dash-critical-row b,.dash-move b{color:var(--ink)!important}
+.dash-kpi.attention{background:color-mix(in srgb,var(--warn-soft) 35%,var(--card))!important}
+.dash-workflow{background:var(--card);border-color:var(--line);color:var(--ink)}
+.dash-workflow .symbol{background:var(--pri-soft);color:var(--pri)}
+.dash-list-row,.dash-critical-row,.dash-move{border-bottom-color:var(--line)!important;color:var(--ink)}
+.dash-chart i{background:linear-gradient(180deg,var(--pri-soft),var(--pri))!important}
+.fld>label{color:var(--ink)!important}
+.chip{background:var(--card)!important;border-color:var(--line)!important;color:var(--ink)!important}
+.chip:hover{border-color:var(--pri)!important;color:var(--pri)!important}
+.chip.on{background:var(--pri)!important;border-color:var(--pri)!important;color:var(--pri-text,#fff)!important}
+.calc,.hint{background:var(--card)!important;border-color:var(--line)!important;color:var(--ink)}
+.calc.bad{background:var(--bad-soft)!important;color:var(--bad)!important}
+.offer{border-top-color:var(--line)!important;color:var(--ink)}
+.actions{background:linear-gradient(180deg,color-mix(in srgb,var(--bg) 0%,transparent),var(--bg) 34%)!important}
+main .tag[style*="#e1f5e9"]{background:var(--ok-soft)!important;color:var(--ok)!important}
+@media(max-width:760px){.dash-hero{align-items:stretch;flex-direction:column}.dash-kpi strong{font-size:21px}.dash-panel{padding:13px!important}}
+
 </style></head><body class="{% block bodyclass %}{% endblock %}">
-{% if user.is_authenticated %}<div class="top">{% if user.is_staff %}<button type="button" class="burger" id="burger" aria-label="Меню">☰</button>{% endif %}<b>🔧 {{ company_name }}</b>
-{% if not user.is_staff %}<div class="nav">{% for label, name in cashier_nav %}{% url name as href %}<a href="{{ href }}" class="{% if cur_url == name %}on{% endif %}">{{ label }}</a>{% endfor %}</div>{% endif %}
-<span class="sp"></span>{% if user.is_staff %}{% for r in rates_chip %}<a href="{% url 'rates' %}" class="rate" title="Курс НБУ / ваш курс. Натисніть, щоб змінити{% if r.stale %}. Курс застарів!{% endif %}" style="font-weight:600;{% if r.stale %}color:#ffd27a{% endif %}">{{ r.code }} {{ r.rate|floatformat:2 }}{% if r.stale %} ⚠{% endif %}</a>{% endfor %}{% endif %}<span class="who"><i>{{ user.username|slice:":1"|upper }}</i><span>{{ user.username }}</span></span>
+{% if user.is_authenticated %}<div class="top">{% if can_manage_company %}<button type="button" class="burger" id="burger" aria-label="Меню">☰</button>{% endif %}<b class="brand-lockup"><span class="brand-mark">K</span><span>Kramo</span><small>{{ company_name|default:"Магазин" }}</small></b>
+{% if not can_manage_company %}<div class="nav">{% for label, name in cashier_nav %}{% url name as href %}<a href="{{ href }}" class="{% if cur_url == name %}on{% endif %}">{{ label }}</a>{% endfor %}</div>{% endif %}
+<span class="sp"></span>{% if can_manage_company %}{% for r in rates_chip %}<a href="{% url 'rates' %}" class="rate" title="Курс НБУ / ваш курс. Натисніть, щоб змінити{% if r.stale %}. Курс застарів!{% endif %}" style="font-weight:600;{% if r.stale %}color:#ffd27a{% endif %}">{{ r.code }} {{ r.rate|floatformat:2 }}{% if r.stale %} ⚠{% endif %}</a>{% endfor %}{% endif %}<span class="who"><i>{{ user.username|slice:":1"|upper }}</i><span>{{ user.username }}</span></span>
 <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Вийти</button></form></div>{% endif %}
-<div class="shell">{% if user.is_staff %}<nav class="sidebar" id="sidebar">
+<div class="shell">{% if can_manage_company %}<nav class="sidebar" id="sidebar"><div class="sidebar-brand"><span>K</span><div><b>Kramo</b><small>{{ company_name|default:"Магазин" }}</small></div></div><div class="sidebar-section-label">РОБОЧИЙ ПРОСТІР</div>
 {% for g in nav_groups %}{% if g.single %}<a class="solo {% if g.items.0.active %}on{% endif %}" href="{% url g.items.0.name %}"><span class="ic">{{ g.icon }}</span>{{ g.items.0.label }}</a>
 {% else %}<div class="grp {% if g.has_active %}open act{% endif %}" data-g="{{ g.title }}"><button type="button" class="gh"><span class="ic">{{ g.icon }}</span><span>{{ g.title }}</span><i>▸</i></button>
 <div class="gb">{% for it in g.items %}{% url it.name as href %}<a href="{{ href }}" class="{% if it.active %}on{% endif %}">{{ it.label }}</a>{% endfor %}</div></div>{% endif %}{% endfor %}
-<div class="grp" data-g="Система"><button type="button" class="gh"><span class="ic">🧰</span><span>Система</span><i>▸</i></button><div class="gb"><a href="/admin/">Адмін-панель Django</a></div></div>
+{% if user.is_staff %}<div class="grp" data-g="Система"><button type="button" class="gh"><span class="ic">🧰</span><span>Система</span><i>▸</i></button><div class="gb"><a href="/admin/">Адмін-панель Django</a></div></div>{% endif %}
 </nav>{% endif %}
-<main>{% for m in messages %}<div class="msg {{ m.tags }}"><span>{{ m }}</span><button type="button" class="x" aria-label="Закрити" onclick="this.parentNode.remove()">×</button></div>{% endfor %}{% block content %}{% endblock %}</main></div><script>
+<main>{% if installation_conflict %}<div class="msg error"><span>Виявлено більше одного локального магазину в базі. Для безпечного переходу з попередньої версії потрібне об'єднання даних; робота тимчасово обмежена, щоб не змішати записи.</span></div>{% endif %}{% for m in messages %}<div class="msg {{ m.tags }}"><span>{{ m }}</span><button type="button" class="x" aria-label="Закрити" onclick="this.parentNode.remove()">×</button></div>{% endfor %}{% block content %}{% endblock %}</main></div><script>
 (function(){var sb=document.getElementById('sidebar');if(!sb)return;var K='nav-open',st={};try{st=JSON.parse(localStorage.getItem(K)||'{}')}catch(e){}
 sb.querySelectorAll('.grp').forEach(function(g){var n=g.dataset.g;if(g.classList.contains('act'))return;if(st[n]===true)g.classList.add('open');else g.classList.remove('open')});
 sb.addEventListener('click',function(e){var h=e.target.closest('.gh');if(!h)return;var g=h.parentElement;g.classList.toggle('open');st[g.dataset.g]=g.classList.contains('open');try{localStorage.setItem(K,JSON.stringify(st))}catch(e){}});
