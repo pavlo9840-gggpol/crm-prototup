@@ -1619,13 +1619,13 @@ class DesktopLanEndpointTests(SimpleTestCase):
         installer = (ROOT / "deploy/windows/install.ps1").read_text(encoding="utf-8")
         self.assertIn("'KRAMO_DESKTOP_URL' = 'http://127.0.0.1:8000/'", installer)
         self.assertIn("KRAMO_DESKTOP_URL must use HTTPS", installer)
-        self.assertIn("$DesktopConfig = Join-Path $Data 'desktop.json'", installer)
+        self.assertIn("$DesktopConfig = Join-Path $Root 'desktop.json'", installer)
         self.assertIn("'Read', 'Allow'", installer)
         self.assertIn("'__KRAMO_TRUST_PROXY_HEADERS__' = $TrustProxy", installer)
 
     def test_desktop_shell_loads_configured_https_origin_and_keeps_external_navigation_outside_webview(self):
         desktop = (ROOT / "deploy/windows/desktop/Program.cs").read_text(encoding="utf-8")
-        self.assertIn('Path.Combine(DataRoot, "desktop.json")', desktop)
+        self.assertIn('Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "desktop.json"))', desktop)
         self.assertIn('uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort', desktop)
         self.assertIn('uri.Host.Equals("127.0.0.1"', desktop)
         self.assertIn('target.Host.Equals(AppUri.Host, StringComparison.OrdinalIgnoreCase)', desktop)
