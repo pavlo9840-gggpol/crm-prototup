@@ -1590,3 +1590,25 @@ class LanHttpsDeploymentTests(SimpleTestCase):
         build = (ROOT / "deploy/windows/build.ps1").read_text(encoding="utf-8")
         self.assertIn("configure-lan-firewall.ps1", build)
         self.assertIn("Caddyfile.lan.example", build)
+
+
+class WindowsLanServiceConfigurationTests(SimpleTestCase):
+    def test_service_xml_passes_proxy_security_configuration(self):
+        service = (ROOT / "deploy/windows/service.xml").read_text(encoding="utf-8")
+        for token in (
+            "__DJANGO_ALLOWED_HOSTS__",
+            "__DJANGO_CSRF_TRUSTED_ORIGINS__",
+            "__AUTOZAPAZ_SECURE_COOKIES__",
+            "__KRAMO_TRUST_PROXY_HEADERS__",
+            "__KRAMO_HSTS_SECONDS__",
+        ):
+            self.assertIn(token, service)
+
+    def test_installer_requires_secure_cookie_and_https_origin_before_proxy_enablement(self):
+        installer = (ROOT / "deploy/windows/install.ps1").read_text(encoding="utf-8")
+        self.assertIn("KRAMO_TRUST_PROXY_HEADERS must be 0 or 1", installer)
+        self.assertIn("HTTPS reverse proxy requires AUTOZAPAZ_SECURE_COOKIES=1", installer)
+        self.assertIn("Set DJANGO_ALLOWED_HOSTS to the LAN hostname", installer)
+        self.assertIn("Set DJANGO_CSRF_TRUSTED_ORIGINS to the HTTPS LAN origin", installer)
+        self.assertIn("'__KRAMO_TRUST_PROXY_HEADERS__' = $TrustProxy", installer)
+        self.assertIn("$env:KRAMO_TRUST_PROXY_HEADERS = $TrustProxy", installer)
