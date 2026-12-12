@@ -163,6 +163,11 @@ $Replacements = @{
     '__AUTOZAPAZ_SECURE_COOKIES__' = $SecureCookies
     '__KRAMO_TRUST_PROXY_HEADERS__' = $TrustProxy
     '__KRAMO_HSTS_SECONDS__' = $HstsSeconds
+    '__DJANGO_ALLOWED_HOSTS__' = $AllowedHosts
+    '__DJANGO_CSRF_TRUSTED_ORIGINS__' = $CsrfOrigins
+    '__AUTOZAPAZ_SECURE_COOKIES__' = $SecureCookies
+    '__KRAMO_TRUST_PROXY_HEADERS__' = $TrustProxy
+    '__KRAMO_HSTS_SECONDS__' = $HstsSeconds
     '__PYTHON_EXE__' = $Python
     '__APP_DIR__' = $App
     '__DATA_DIR__' = (Join-Path $Data 'data')
@@ -291,19 +296,6 @@ if (-not $Ready) {
 }
 Stop-Transcript | Out-Null
 Write-Host 'Kramo installed. Launch Kramo CRM from the Start menu or desktop shortcut.'
-) { throw 'KRAMO_HSTS_SECONDS must be a non-negative integer.' }
-if ($TrustProxy -eq '1') {
-    if ($SecureCookies -ne '1') { throw 'HTTPS reverse proxy requires AUTOZAPAZ_SECURE_COOKIES=1.' }
-    if ($AllowedHosts -eq 'localhost,127.0.0.1,[::1]' -or [string]::IsNullOrWhiteSpace($AllowedHosts)) {
-        throw 'Set DJANGO_ALLOWED_HOSTS to the LAN hostname before enabling the HTTPS proxy.'
-    }
-    if ($CsrfOrigins -notmatch 'https://') { throw 'Set DJANGO_CSRF_TRUSTED_ORIGINS to the HTTPS LAN origin before enabling the proxy.' }
-} elseif ([int]$HstsSeconds -gt 0) {
-    throw 'KRAMO_HSTS_SECONDS must remain 0 until KRAMO_TRUST_PROXY_HEADERS=1.'
-}
-$EnvLines += "AUTOZAPAZ_LICENSE_PUBLIC_KEY=$LicensePublicKey"
-$EnvLines += 'AUTOZAPAZ_REQUIRE_LICENSE=1'
-Set-Content -LiteralPath $EnvFile -Value $EnvLines -Encoding ASCII
 
 function Get-KramoEnvValue([string]$Name, [string]$DefaultValue = '') {
     $Prefix = $Name + '='
@@ -396,7 +388,11 @@ if ($ExistingService) {
 
 $env:DJANGO_SECRET_KEY = $Secret
 $env:DJANGO_DEBUG = '0'
-$env:DJANGO_ALLOWED_HOSTS = 'localhost,127.0.0.1,[::1]'
+$env:DJANGO_ALLOWED_HOSTS = $AllowedHosts
+$env:DJANGO_CSRF_TRUSTED_ORIGINS = $CsrfOrigins
+$env:AUTOZAPAZ_SECURE_COOKIES = $SecureCookies
+$env:KRAMO_TRUST_PROXY_HEADERS = $TrustProxy
+$env:KRAMO_HSTS_SECONDS = $HstsSeconds
 $env:AUTOZAPAZ_DATA_DIR = Join-Path $Data 'data'
 $env:AUTOZAPAZ_BACKUP_DIR = Join-Path $Data 'backups'
 $env:AUTOZAPAZ_LICENSE_PUBLIC_KEY = $LicensePublicKey
