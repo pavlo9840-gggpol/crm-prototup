@@ -1553,3 +1553,10 @@ class WindowsUpdaterOperationalPreflightTests(SimpleTestCase):
             with self.subTest(expected=expected):
                 self.assertIn(expected, command)
         self.assertIn("companies.count() != 1", command)
+
+
+class WindowsMigrationPackagingTests(SimpleTestCase):
+    def test_windows_build_includes_safe_sqlite_migration_preflight(self):
+        build = (ROOT / "deploy/windows/build.ps1").read_text(encoding="utf-8")
+        self.assertIn("scripts\\prepare_sqlite_migration.py", build)
+        self.assertIn("scripts\\verify_release.py", build)
