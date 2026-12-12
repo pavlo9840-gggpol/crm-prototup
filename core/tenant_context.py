@@ -172,11 +172,12 @@ class WorkstationLimitMiddleware:
 
     def __call__(self, request):
         from datetime import timedelta
-        from django.db import transaction
+        from django.db import connection, transaction
         from django.shortcuts import render
         from django.utils import timezone
         from .licensing import get_active_license, license_is_required
         from .models import InstallationIdentity, LicenseWorkstationSession
+        from .database_config import effective_workstation_limit
 
         user = getattr(request, "user", None)
         if not user or not user.is_authenticated:
@@ -220,10 +221,15 @@ class WorkstationLimitMiddleware:
                     current.save(update_fields=["user", "last_seen"])
             else:
                 active_count = LicenseWorkstationSession.objects.count()
-                if active_count >= claims["max_workstations"]:
+                effective_limit = effective_workstation_limit(
+                    claims["max_workstations"], connection.vendor
+                )
+                if active_count >= effective_limit:
                     return render(request, "core/license_workstation_limit.html", {
                         "current_plan": claims["plan"].upper(),
-                        "max_workstations": claims["max_workstations"],
+                        "max_workstations": effective_limit,
+                        "licensed_workstations": claims["max_workstations"],
+                        "requires_postgresql": connection.vendor != "postgresql",
                         "idle_minutes": self.IDLE_MINUTES,
                     }, status=403)
                 LicenseWorkstationSession.objects.create(
