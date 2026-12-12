@@ -4,6 +4,7 @@ This module deliberately does not migrate or modify the live database. It create
 an online SQLite backup, verifies integrity/foreign keys, and inventories rows.
 """
 import hashlib
+from contextlib import closing
 import os
 import sqlite3
 from pathlib import Path
@@ -20,7 +21,7 @@ def inspect_sqlite_database(database_path):
 
     uri = path.resolve().as_uri() + "?mode=ro"
     try:
-        with sqlite3.connect(uri, uri=True, timeout=30) as connection:
+        with closing(sqlite3.connect(uri, uri=True, timeout=30)) as connection:
             connection.execute("PRAGMA query_only = ON")
             integrity = connection.execute("PRAGMA integrity_check").fetchone()[0]
             if integrity != "ok":
@@ -68,8 +69,8 @@ def create_sqlite_snapshot(source_path, destination_path):
 
     try:
         source_uri = source.as_uri() + "?mode=ro"
-        with sqlite3.connect(source_uri, uri=True, timeout=30) as source_db:
-            with sqlite3.connect(str(temporary), timeout=30) as backup_db:
+        with closing(sqlite3.connect(source_uri, uri=True, timeout=30)) as source_db:
+            with closing(sqlite3.connect(str(temporary), timeout=30)) as backup_db:
                 source_db.backup(backup_db, pages=256, sleep=0.1)
         inventory = inspect_sqlite_database(temporary)
         digest = hashlib.sha256()
