@@ -1560,3 +1560,33 @@ class WindowsMigrationPackagingTests(SimpleTestCase):
         build = (ROOT / "deploy/windows/build.ps1").read_text(encoding="utf-8")
         self.assertIn("scripts\\prepare_sqlite_migration.py", build)
         self.assertIn("scripts\\verify_release.py", build)
+
+
+class LanHttpsDeploymentTests(SimpleTestCase):
+    def test_reverse_proxy_headers_are_trusted_only_when_explicitly_enabled(self):
+        settings = (ROOT / "config/settings.py").read_text(encoding="utf-8")
+        self.assertIn('KRAMO_TRUST_PROXY_HEADERS = os.environ.get("KRAMO_TRUST_PROXY_HEADERS", "0") == "1"', settings)
+        self.assertIn('SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")', settings)
+        self.assertIn('AUTOZAPAZ_SECURE_COOKIES=1 is required', settings)
+        self.assertIn('SECURE_SSL_REDIRECT = True', settings)
+        self.assertIn('HSTS requires KRAMO_TRUST_PROXY_HEADERS=1', settings)
+
+    def test_caddy_example_terminates_tls_and_proxies_only_to_loopback(self):
+        caddyfile = (ROOT / "deploy/windows/Caddyfile.lan.example").read_text(encoding="utf-8")
+        self.assertIn("tls internal", caddyfile)
+        self.assertIn("reverse_proxy 127.0.0.1:8000", caddyfile)
+        self.assertNotIn("0.0.0.0:8000", caddyfile)
+
+    def test_firewall_helper_is_private_subnet_scoped_and_https_only(self):
+        script = (ROOT / "deploy/windows/configure-lan-firewall.ps1").read_text(encoding="utf-8")
+        self.assertIn("RFC1918 private LAN subnets", script)
+        self.assertIn("-Profile Private", script)
+        self.assertIn("-LocalPort 443", script)
+        self.assertIn("-RemoteAddress $LanSubnet", script)
+        self.assertIn("-Program $caddy.Source", script)
+        self.assertIn("No rules were opened for Waitress (8000) or PostgreSQL (5432)", script)
+
+    def test_windows_build_stages_lan_https_configuration_assets(self):
+        build = (ROOT / "deploy/windows/build.ps1").read_text(encoding="utf-8")
+        self.assertIn("configure-lan-firewall.ps1", build)
+        self.assertIn("Caddyfile.lan.example", build)
