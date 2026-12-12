@@ -58,8 +58,7 @@ KRAMO_DB_SSLMODE=disable
 У PowerShell на центральному ПК (приклад шляху резервної копії):
 
 ```powershell
-cd "C:\\Program Files\\Kramo\\app"
-python scripts\\prepare_sqlite_migration.py --output "C:\\KramoBackups\\kramo-pre-postgresql.sqlite3"
+& "C:\\Program Files\\Kramo\\runtime\\python.exe" "C:\\Program Files\\Kramo\\app\\scripts\\prepare_sqlite_migration.py" --output "C:\\KramoBackups\\kramo-pre-postgresql.sqlite3"
 ```
 
 Команда:
