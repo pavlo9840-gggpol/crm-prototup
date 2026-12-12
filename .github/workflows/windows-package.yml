@@ -29,7 +29,13 @@ jobs:
             $Tokens = $null
             $Errors = $null
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $File), [ref]$Tokens, [ref]$Errors) | Out-Null
-            if ($Errors.Count -gt 0) { $Errors | Format-List | Out-String | Write-Error }
+            if ($Errors.Count -gt 0) {
+              Write-Host "PowerShell parse errors in $File"
+              foreach ($ParseError in $Errors) {
+                Write-Host ("Line {0}, column {1}: {2}" -f $ParseError.Extent.StartLineNumber, $ParseError.Extent.StartColumnNumber, $ParseError.Message)
+              }
+              throw "PowerShell syntax validation failed for $File"
+            }
           }
       - name: Stage bundled runtime (CI-only license key)
         shell: pwsh
