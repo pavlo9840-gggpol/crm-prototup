@@ -141,18 +141,9 @@ Set-Content -LiteralPath $EnvFile -Value $EnvLines -Encoding ASCII
 
 # The desktop shell reads only this non-secret URL configuration. In LAN mode it
 # must use the same HTTPS origin as browser clients, not the insecure loopback URL.
-$DesktopConfig = Join-Path $Data 'desktop.json'
+$DesktopConfig = Join-Path $Root 'desktop.json'
 @{ app_url = $DesktopUri.AbsoluteUri } | ConvertTo-Json -Compress | Set-Content -LiteralPath $DesktopConfig -Encoding ASCII
-$DesktopAcl = Get-Acl -LiteralPath $DesktopConfig
-$DesktopAcl.SetAccessRuleProtection($true, $false)
-$DesktopSystemRule = New-Object System.Security.AccessControl.FileSystemAccessRule('SYSTEM', 'FullControl', 'Allow')
-$DesktopAdminRule = New-Object System.Security.AccessControl.FileSystemAccessRule('Administrators', 'FullControl', 'Allow')
-$DesktopUsersSid = New-Object System.Security.Principal.SecurityIdentifier([System.Security.Principal.WellKnownSidType]::BuiltinUsersSid, $null)
-$DesktopUsersRule = New-Object System.Security.AccessControl.FileSystemAccessRule($DesktopUsersSid, 'Read', 'Allow')
-$DesktopAcl.SetAccessRule($DesktopSystemRule)
-$DesktopAcl.SetAccessRule($DesktopAdminRule)
-$DesktopAcl.SetAccessRule($DesktopUsersRule)
-Set-Acl -LiteralPath $DesktopConfig -AclObject $DesktopAcl
+# Program Files grants standard users read access while reserving writes for administrators.
 
 function Get-KramoEnvValue([string]$Name, [string]$DefaultValue = '') {
     $Prefix = $Name + '='
