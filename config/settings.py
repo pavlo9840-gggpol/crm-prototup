@@ -111,3 +111,30 @@ if not DEBUG:
 SECURE_LOCAL_COOKIES = os.environ.get("AUTOZAPAZ_SECURE_COOKIES", "0") == "1"
 SESSION_COOKIE_SECURE = SECURE_LOCAL_COOKIES
 CSRF_COOKIE_SECURE = SECURE_LOCAL_COOKIES
+
+# LAN deployments terminate TLS at a local reverse proxy (Caddy). Trust proxy
+# headers only when the operator explicitly enables this setting; Waitress
+# itself remains loopback-only and must never be exposed directly.
+KRAMO_TRUST_PROXY_HEADERS = os.environ.get("KRAMO_TRUST_PROXY_HEADERS", "0") == "1"
+if KRAMO_TRUST_PROXY_HEADERS:
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    USE_X_FORWARDED_HOST = False
+    SECURE_SSL_REDIRECT = True
+    if not SECURE_LOCAL_COOKIES:
+        raise ImproperlyConfigured(
+            "AUTOZAPAZ_SECURE_COOKIES=1 is required when KRAMO_TRUST_PROXY_HEADERS=1."
+        )
+else:
+    SECURE_SSL_REDIRECT = False
+
+try:
+    SECURE_HSTS_SECONDS = int(os.environ.get("KRAMO_HSTS_SECONDS", "0"))
+except ValueError as exc:
+    raise ImproperlyConfigured("KRAMO_HSTS_SECONDS must be an integer.") from exc
+if SECURE_HSTS_SECONDS < 0:
+    raise ImproperlyConfigured("KRAMO_HSTS_SECONDS cannot be negative.")
+if SECURE_HSTS_SECONDS and not KRAMO_TRUST_PROXY_HEADERS:
+    raise ImproperlyConfigured("HSTS requires KRAMO_TRUST_PROXY_HEADERS=1.")
+SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+SECURE_HSTS_PRELOAD = False
+SECURE_REFERRER_POLICY = "same-origin"
