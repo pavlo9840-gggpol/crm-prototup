@@ -77,6 +77,207 @@ if (-not (Test-Path -LiteralPath $EnvFile)) {
 $EnvLines = @($EnvLines | Where-Object {
     $_ -notmatch '^AUTOZAPAZ_LICENSE_PUBLIC_KEY=' -and $_ -notmatch '^AUTOZAPAZ_REQUIRE_LICENSE='
 })
+$Defaults = @{
+    'DJANGO_ALLOWED_HOSTS' = 'localhost,127.0.0.1,[::1]'
+    'DJANGO_CSRF_TRUSTED_ORIGINS' = ''
+    'AUTOZAPAZ_SECURE_COOKIES' = '0'
+    'KRAMO_TRUST_PROXY_HEADERS' = '0'
+    'KRAMO_HSTS_SECONDS' = '0'
+}
+foreach ($Name in $Defaults.Keys) {
+    if (-not ($EnvLines | Where-Object { $_.StartsWith($Name + '=', [StringComparison]::Ordinal) })) {
+        $EnvLines += ($Name + '=' + $Defaults[$Name])
+    }
+}
+$AllowedHosts = [string](($EnvLines | Where-Object { $_.StartsWith('DJANGO_ALLOWED_HOSTS=', [StringComparison]::Ordinal) } | Select-Object -First 1) -replace '^DJANGO_ALLOWED_HOSTS=', '')
+$CsrfOrigins = [string](($EnvLines | Where-Object { $_.StartsWith('DJANGO_CSRF_TRUSTED_ORIGINS=', [StringComparison]::Ordinal) } | Select-Object -First 1) -replace '^DJANGO_CSRF_TRUSTED_ORIGINS=', '')
+$SecureCookies = [string](($EnvLines | Where-Object { $_.StartsWith('AUTOZAPAZ_SECURE_COOKIES=', [StringComparison]::Ordinal) } | Select-Object -First 1) -replace '^AUTOZAPAZ_SECURE_COOKIES=', '')
+$TrustProxy = [string](($EnvLines | Where-Object { $_.StartsWith('KRAMO_TRUST_PROXY_HEADERS=', [StringComparison]::Ordinal) } | Select-Object -First 1) -replace '^KRAMO_TRUST_PROXY_HEADERS=', '')
+$HstsSeconds = [string](($EnvLines | Where-Object { $_.StartsWith('KRAMO_HSTS_SECONDS=', [StringComparison]::Ordinal) } | Select-Object -First 1) -replace '^KRAMO_HSTS_SECONDS=', '')
+if ($SecureCookies -notin @('0', '1')) { throw 'AUTOZAPAZ_SECURE_COOKIES must be 0 or 1.' }
+if ($TrustProxy -notin @('0', '1')) { throw 'KRAMO_TRUST_PROXY_HEADERS must be 0 or 1.' }
+if ($HstsSeconds -notmatch '^\\d+$EnvLines += "AUTOZAPAZ_LICENSE_PUBLIC_KEY=$LicensePublicKey"
+$EnvLines += 'AUTOZAPAZ_REQUIRE_LICENSE=1'
+Set-Content -LiteralPath $EnvFile -Value $EnvLines -Encoding ASCII
+
+function Get-KramoEnvValue([string]$Name, [string]$DefaultValue = '') {
+    $Prefix = $Name + '='
+    $Line = $EnvLines | Where-Object { $_.StartsWith($Prefix, [StringComparison]::Ordinal) } | Select-Object -First 1
+    if ($null -eq $Line) { return $DefaultValue }
+    return $Line.Substring($Prefix.Length)
+}
+
+function ConvertTo-KramoXmlAttribute([string]$Value) {
+    $Escaped = [System.Security.SecurityElement]::Escape([string]$Value)
+    return $Escaped.Replace('"', '&quot;').Replace("'", '&apos;')
+}
+
+$DbEngine = Get-KramoEnvValue 'KRAMO_DB_ENGINE' 'sqlite'
+$DbName = Get-KramoEnvValue 'KRAMO_DB_NAME'
+$DbUser = Get-KramoEnvValue 'KRAMO_DB_USER'
+$DbPassword = Get-KramoEnvValue 'KRAMO_DB_PASSWORD'
+$DbHost = Get-KramoEnvValue 'KRAMO_DB_HOST'
+$DbPort = Get-KramoEnvValue 'KRAMO_DB_PORT' '5432'
+$DbSslMode = Get-KramoEnvValue 'KRAMO_DB_SSLMODE'
+$DbConnMaxAge = Get-KramoEnvValue 'KRAMO_DB_CONN_MAX_AGE' '60'
+if ($DbEngine -notin @('sqlite', 'postgres', 'postgresql')) { throw 'KRAMO_DB_ENGINE must be sqlite or postgresql.' }
+if ($DbEngine -in @('postgres', 'postgresql')) {
+    if (-not $DbName -or -not $DbUser -or -not $DbPassword -or -not $DbHost) {
+        throw 'PostgreSQL selected but KRAMO_DB_NAME, KRAMO_DB_USER, KRAMO_DB_PASSWORD or KRAMO_DB_HOST is missing.'
+    }
+}
+
+$ServiceTemplate = Join-Path $Root 'KramoService.xml'
+if (-not (Test-Path $ServiceTemplate)) { throw 'WinSW service configuration is missing.' }
+New-Item -ItemType Directory -Force -Path $ServiceHome | Out-Null
+Copy-Item -LiteralPath (Join-Path $Root 'KramoService.exe') -Destination $ServiceExe -Force
+$ServiceXml = Get-Content -Raw -Path $ServiceTemplate
+$Replacements = @{
+    '__LICENSE_PUBLIC_KEY__' = $LicensePublicKey
+    '__DJANGO_SECRET_KEY__' = $Secret
+    '__DJANGO_ALLOWED_HOSTS__' = $AllowedHosts
+    '__DJANGO_CSRF_TRUSTED_ORIGINS__' = $CsrfOrigins
+    '__AUTOZAPAZ_SECURE_COOKIES__' = $SecureCookies
+    '__KRAMO_TRUST_PROXY_HEADERS__' = $TrustProxy
+    '__KRAMO_HSTS_SECONDS__' = $HstsSeconds
+    '__PYTHON_EXE__' = $Python
+    '__APP_DIR__' = $App
+    '__DATA_DIR__' = (Join-Path $Data 'data')
+    '__BACKUP_DIR__' = (Join-Path $Data 'backups')
+    '__LOG_DIR__' = (Join-Path $Data 'logs')
+    '__KRAMO_DB_ENGINE__' = $DbEngine
+    '__KRAMO_DB_NAME__' = $DbName
+    '__KRAMO_DB_USER__' = $DbUser
+    '__KRAMO_DB_PASSWORD__' = $DbPassword
+    '__KRAMO_DB_HOST__' = $DbHost
+    '__KRAMO_DB_PORT__' = $DbPort
+    '__KRAMO_DB_SSLMODE__' = $DbSslMode
+    '__KRAMO_DB_CONN_MAX_AGE__' = $DbConnMaxAge
+}
+foreach ($Token in $Replacements.Keys) {
+    $ServiceXml = $ServiceXml.Replace($Token, (ConvertTo-KramoXmlAttribute $Replacements[$Token]))
+}
+Set-Content -Path (Join-Path $ServiceHome 'KramoService.xml') -Value $ServiceXml -Encoding UTF8
+
+$Acl = Get-Acl $Data
+$Acl.SetAccessRuleProtection($true, $false)
+$SystemRule = New-Object System.Security.AccessControl.FileSystemAccessRule('SYSTEM', 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+$AdminRule = New-Object System.Security.AccessControl.FileSystemAccessRule('Administrators', 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
+$Acl.SetAccessRule($SystemRule)
+$Acl.SetAccessRule($AdminRule)
+Set-Acl -Path $Data -AclObject $Acl
+
+$EnvAcl = Get-Acl -LiteralPath $EnvFile
+$EnvAcl.SetAccessRuleProtection($true, $false)
+$EnvSystemRule = New-Object System.Security.AccessControl.FileSystemAccessRule('SYSTEM', 'FullControl', 'Allow')
+$EnvAdminRule = New-Object System.Security.AccessControl.FileSystemAccessRule('Administrators', 'FullControl', 'Allow')
+$EnvAcl.SetAccessRule($EnvSystemRule)
+$EnvAcl.SetAccessRule($EnvAdminRule)
+Set-Acl -LiteralPath $EnvFile -AclObject $EnvAcl
+
+$ConfigAcl = Get-Acl -LiteralPath $UpdateConfig
+$UsersSid = New-Object System.Security.Principal.SecurityIdentifier([System.Security.Principal.WellKnownSidType]::BuiltinUsersSid, $null)
+$UsersReadRule = New-Object System.Security.AccessControl.FileSystemAccessRule($UsersSid, 'Read', 'Allow')
+$ConfigAcl.SetAccessRule($UsersReadRule)
+Set-Acl -LiteralPath $UpdateConfig -AclObject $ConfigAcl
+
+$ExistingService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+if ($ExistingService) {
+    if ($ExistingService.Status -ne 'Stopped') {
+        Stop-Service -Name $ServiceName -Force -ErrorAction Stop
+        (Get-Service -Name $ServiceName).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(45))
+    }
+    Push-Location $ServiceHome
+    try {
+        & $ServiceExe uninstall
+        if ($LASTEXITCODE -ne 0) { throw "Could not remove previous service wrapper (exit $LASTEXITCODE)." }
+    } finally { Pop-Location }
+}
+
+$env:DJANGO_SECRET_KEY = $Secret
+$env:DJANGO_DEBUG = '0'
+$env:DJANGO_ALLOWED_HOSTS = $AllowedHosts
+$env:DJANGO_CSRF_TRUSTED_ORIGINS = $CsrfOrigins
+$env:AUTOZAPAZ_SECURE_COOKIES = $SecureCookies
+$env:KRAMO_TRUST_PROXY_HEADERS = $TrustProxy
+$env:KRAMO_HSTS_SECONDS = $HstsSeconds
+$env:AUTOZAPAZ_DATA_DIR = Join-Path $Data 'data'
+$env:AUTOZAPAZ_BACKUP_DIR = Join-Path $Data 'backups'
+$env:AUTOZAPAZ_LICENSE_PUBLIC_KEY = $LicensePublicKey
+$env:AUTOZAPAZ_REQUIRE_LICENSE = '1'
+$env:KRAMO_DB_ENGINE = $DbEngine
+$env:KRAMO_DB_NAME = $DbName
+$env:KRAMO_DB_USER = $DbUser
+$env:KRAMO_DB_PASSWORD = $DbPassword
+$env:KRAMO_DB_HOST = $DbHost
+$env:KRAMO_DB_PORT = $DbPort
+$env:KRAMO_DB_SSLMODE = $DbSslMode
+$env:KRAMO_DB_CONN_MAX_AGE = $DbConnMaxAge
+
+function Show-KramoServiceDiagnostics {
+    Write-Host 'Kramo service status and recent logs:'
+    try { & $ServiceExe status 2>&1 | ForEach-Object { Write-Host $_ } } catch {}
+    $LogDirectory = Join-Path $Data 'logs'
+    if (Test-Path $LogDirectory) {
+        Get-ChildItem -LiteralPath $LogDirectory -File | Sort-Object LastWriteTime -Descending | Select-Object -First 5 | ForEach-Object {
+            Write-Host ("--- " + $_.Name + " ---")
+            Get-Content -LiteralPath $_.FullName -Tail 60 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
+        }
+    }
+}
+
+Push-Location $ServiceHome
+try {
+    & $ServiceExe install
+    if ($LASTEXITCODE -ne 0) { throw "WinSW service registration failed with exit code $LASTEXITCODE." }
+    $Registered = $false
+    for ($i = 0; $i -lt 10; $i++) {
+        if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) { $Registered = $true; break }
+        Start-Sleep -Seconds 1
+    }
+    if (-not $Registered) {
+        & sc.exe query $ServiceName 2>&1 | ForEach-Object { Write-Host $_ }
+        throw "WinSW returned success but Windows service $ServiceName was not registered."
+    }
+} finally { Pop-Location }
+
+Push-Location $Root
+try {
+    & $Python (Join-Path $App 'manage.py') migrate --noinput
+    if ($LASTEXITCODE -ne 0) { throw "Database migration failed with exit code $LASTEXITCODE." }
+} finally { Pop-Location }
+
+try {
+    Start-Service -Name $ServiceName -ErrorAction Stop
+} catch {
+    Write-Host ("Start-Service failed: " + $_.Exception.Message)
+    Show-KramoServiceDiagnostics
+    throw
+}
+
+$Ready = $false
+for ($i = 0; $i -lt 30; $i++) {
+    try {
+        $Response = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/login/' -UseBasicParsing -TimeoutSec 2
+        if ($Response.StatusCode -ge 200 -and $Response.StatusCode -lt 500) { $Ready = $true; break }
+    } catch { Start-Sleep -Seconds 2 }
+}
+if (-not $Ready) {
+    Show-KramoServiceDiagnostics
+    throw 'Kramo service did not pass the local HTTP health check. See %ProgramData%\Kramo\logs\install.log and service logs.'
+}
+Stop-Transcript | Out-Null
+Write-Host 'Kramo installed. Launch Kramo CRM from the Start menu or desktop shortcut.'
+) { throw 'KRAMO_HSTS_SECONDS must be a non-negative integer.' }
+if ($TrustProxy -eq '1') {
+    if ($SecureCookies -ne '1') { throw 'HTTPS reverse proxy requires AUTOZAPAZ_SECURE_COOKIES=1.' }
+    if ($AllowedHosts -eq 'localhost,127.0.0.1,[::1]' -or [string]::IsNullOrWhiteSpace($AllowedHosts)) {
+        throw 'Set DJANGO_ALLOWED_HOSTS to the LAN hostname before enabling the HTTPS proxy.'
+    }
+    if ($CsrfOrigins -notmatch 'https://') { throw 'Set DJANGO_CSRF_TRUSTED_ORIGINS to the HTTPS LAN origin before enabling the proxy.' }
+} elseif ([int]$HstsSeconds -gt 0) {
+    throw 'KRAMO_HSTS_SECONDS must remain 0 until KRAMO_TRUST_PROXY_HEADERS=1.'
+}
 $EnvLines += "AUTOZAPAZ_LICENSE_PUBLIC_KEY=$LicensePublicKey"
 $EnvLines += 'AUTOZAPAZ_REQUIRE_LICENSE=1'
 Set-Content -LiteralPath $EnvFile -Value $EnvLines -Encoding ASCII
