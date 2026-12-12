@@ -1612,3 +1612,20 @@ class WindowsLanServiceConfigurationTests(SimpleTestCase):
         self.assertIn("Set DJANGO_CSRF_TRUSTED_ORIGINS to the HTTPS LAN origin", installer)
         self.assertIn("'__KRAMO_TRUST_PROXY_HEADERS__' = $TrustProxy", installer)
         self.assertIn("$env:KRAMO_TRUST_PROXY_HEADERS = $TrustProxy", installer)
+
+
+class DesktopLanEndpointTests(SimpleTestCase):
+    def test_installer_writes_non_secret_desktop_url_with_read_only_user_access(self):
+        installer = (ROOT / "deploy/windows/install.ps1").read_text(encoding="utf-8")
+        self.assertIn("'KRAMO_DESKTOP_URL' = 'http://127.0.0.1:8000/'", installer)
+        self.assertIn("KRAMO_DESKTOP_URL must use HTTPS", installer)
+        self.assertIn("$DesktopConfig = Join-Path $Data 'desktop.json'", installer)
+        self.assertIn("'Read', 'Allow'", installer)
+        self.assertIn("'__KRAMO_TRUST_PROXY_HEADERS__' = $TrustProxy", installer)
+
+    def test_desktop_shell_loads_configured_https_origin_and_keeps_external_navigation_outside_webview(self):
+        desktop = (ROOT / "deploy/windows/desktop/Program.cs").read_text(encoding="utf-8")
+        self.assertIn('Path.Combine(DataRoot, "desktop.json")', desktop)
+        self.assertIn('uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort', desktop)
+        self.assertIn('uri.Host.Equals("127.0.0.1"', desktop)
+        self.assertIn('target.Host.Equals(AppUri.Host, StringComparison.OrdinalIgnoreCase)', desktop)
