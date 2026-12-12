@@ -1,7 +1,11 @@
 from pathlib import Path
 from unittest import TestCase
 
-from core.database_config import DatabaseConfigurationError, database_config_from_env
+from core.database_config import (
+    DatabaseConfigurationError,
+    database_config_from_env,
+    effective_workstation_limit,
+)
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -84,3 +88,23 @@ class DatabaseConfigurationTests(TestCase):
         self.assertIn("SetAccessRuleProtection($true, $false)", installer)
         self.assertIn("manage.py serve --host=127.0.0.1", service)
         self.assertNotIn("0.0.0.0", service)
+
+    def test_sqlite_never_admits_more_than_one_workstation(self):
+        self.assertEqual(effective_workstation_limit(10, "sqlite"), 1)
+        self.assertEqual(effective_workstation_limit(3, "sqlite"), 1)
+
+    def test_postgresql_respects_the_signed_workstation_limit(self):
+        self.assertEqual(effective_workstation_limit(3, "postgresql"), 3)
+        self.assertEqual(effective_workstation_limit(10, "postgresql"), 10)
+
+    def test_invalid_workstation_limits_are_rejected(self):
+        for value in (0, -1, "invalid", None):
+            with self.subTest(value=value):
+                with self.assertRaises(DatabaseConfigurationError):
+                    effective_workstation_limit(value, "postgresql")
+
+    def test_workstation_limit_page_explains_sqlite_single_pc_limit(self):
+        template = (ROOT / "core/templates/core/license_workstation_limit.html").read_text(encoding="utf-8")
+        self.assertIn("SQLite", template)
+        self.assertIn("PostgreSQL", template)
+        self.assertIn("{{ licensed_workstations }}", template)
