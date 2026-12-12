@@ -77,3 +77,21 @@ def database_config_from_env(data_dir, environ=None):
         "CONN_HEALTH_CHECKS": True,
         "OPTIONS": options,
     }
+
+
+def effective_workstation_limit(licensed_limit, database_vendor):
+    """SQLite is deliberately capped at one concurrent workstation.
+
+    SQLite's select_for_update is a no-op, so it cannot safely serialize
+    simultaneous seat admissions across independent client PCs. PostgreSQL
+    provides the row-level lock used by WorkstationLimitMiddleware.
+    """
+    try:
+        limit = int(licensed_limit)
+    except (TypeError, ValueError) as exc:
+        raise DatabaseConfigurationError("Ліміт робочих місць у ліцензії некоректний.") from exc
+    if limit < 1:
+        raise DatabaseConfigurationError("Ліміт робочих місць має бути не менше одного.")
+    if database_vendor == "postgresql":
+        return limit
+    return 1
