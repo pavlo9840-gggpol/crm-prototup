@@ -41,8 +41,8 @@ class Command(BaseCommand):
             raise CommandError(f"Alias {alias} вже використовується.")
         settings.DATABASES[alias] = {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": str(source_path),
-            "OPTIONS": {"timeout": 30},
+            "NAME": source_path.as_uri() + "?mode=ro",
+            "OPTIONS": {"timeout": 30, "uri": True},
         }
         source_connection = connections[alias]
         try:
