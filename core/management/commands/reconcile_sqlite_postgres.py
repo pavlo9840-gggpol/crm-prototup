@@ -113,7 +113,7 @@ class Command(BaseCommand):
                         f"Файл звіту вже існує; відмовляюся перезаписувати: {destination}"
                     )
                 destination.parent.mkdir(parents=True, exist_ok=True)
-                destination.write_text(rendered + "\\n", encoding="utf-8")
+                destination.write_text(rendered + "\n", encoding="utf-8")
             self.stdout.write(rendered)
             if differences or source_has_integrity_issues or target_has_integrity_issues:
                 raise CommandError(
