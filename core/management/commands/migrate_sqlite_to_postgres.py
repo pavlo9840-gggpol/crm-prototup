@@ -15,6 +15,8 @@ from django.db import connections, transaction
 from django.db.migrations.recorder import MigrationRecorder
 from django.db.utils import DatabaseError
 
+from core.database_migration import DatabaseMigrationError, inspect_sqlite_database
+
 
 EXCLUDED_MODELS = {
     "contenttypes.contenttype",
@@ -98,16 +100,22 @@ class Command(BaseCommand):
             "OPTIONS": {"timeout": 30},
         }
         source_connection = connections[source_alias]
-        source_connection.ensure_connection()
         target_connection = connections["default"]
         try:
+            source_connection.ensure_connection()
             self._run(source_alias, source_connection, target_connection, options["apply"])
+        except DatabaseMigrationError as exc:
+            raise CommandError(str(exc)) from exc
         finally:
             source_connection.close()
             connections.databases.pop(source_alias, None)
-            connections._connections.__dict__.pop(source_alias, None)
+            try:
+                delattr(connections._connections, source_alias)
+            except AttributeError:
+                pass
 
     def _run(self, source_alias, source_connection, target_connection, apply):
+        source_integrity = inspect_sqlite_database(source_connection.settings_dict["NAME"])
         source_tables = _table_names(source_connection)
         target_tables = _table_names(target_connection)
         source_models = model_table_inventory(source_alias)
@@ -155,6 +163,8 @@ class Command(BaseCommand):
         report = {
             "source": str(source_connection.settings_dict["NAME"]),
             "target_engine": target_connection.vendor,
+            "source_integrity": source_integrity["integrity"],
+            "source_sha256": self._sha256(source_connection.settings_dict["NAME"]),
             "source_tables": len(source_tables),
             "model_tables": len(source_models),
             "total_model_rows": sum(item["rows"] for item in source_models.values()),
@@ -229,6 +239,16 @@ class Command(BaseCommand):
                 "Імпорт і перевірка кількості рядків завершені. SQLite snapshot не змінювався."
             )
         )
+
+    @staticmethod
+    def _sha256(path):
+        import hashlib
+
+        digest = hashlib.sha256()
+        with Path(path).open("rb") as source_file:
+            for chunk in iter(lambda: source_file.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
 
     @staticmethod
     def _reset_sequences(connection):
