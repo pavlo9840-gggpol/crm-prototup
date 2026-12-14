@@ -1,11 +1,13 @@
 """Read-only business-data reconciliation for SQLite -> PostgreSQL cutovers.
 
-Counts and exact Decimal aggregates are compared per model and, where present,
-per company. This is a verification layer, not a replacement for operational
-acceptance tests or source-document review.
+Decimal values are summed in Python: SQLite's NUMERIC affinity may otherwise
+return binary floating-point aggregates, which can hide or invent money drift.
 """
+from collections import defaultdict
+from decimal import Decimal
+
 from django.apps import apps
-from django.db.models import Count, Sum
+from django.db.models import Count
 
 
 EXCLUDED_MODELS = {
@@ -23,44 +25,59 @@ def _decimal_fields(model):
     ]
 
 
-def _json_value(value):
-    if value is None:
-        return None
-    # Decimal values are serialized as strings to avoid binary-float rounding.
-    return str(value)
+def _decimal_sum(queryset, field_name):
+    total = Decimal("0")
+    for value in queryset.values_list(field_name, flat=True).iterator(chunk_size=2000):
+        if value is not None:
+            total += value if isinstance(value, Decimal) else Decimal(str(value))
+    return str(total)
 
 
 def model_reconciliation(model, alias):
     """Return stable row counts and exact Decimal sums for one model."""
     manager = model._base_manager.using(alias)
     decimal_fields = _decimal_fields(model)
-    aggregates = {"row_count": Count("pk")}
-    aggregates.update({f"sum__{name}": Sum(name) for name in decimal_fields})
-    overall = manager.aggregate(**aggregates)
+    row_count = manager.count()
     result = {
-        "row_count": overall["row_count"],
+        "row_count": row_count,
         "decimal_sums": {
-            name: _json_value(overall[f"sum__{name}"])
+            name: _decimal_sum(manager, name)
             for name in decimal_fields
         },
     }
 
     if any(field.name == "company" for field in model._meta.local_fields):
-        by_company = (
-            manager.values("company_id")
-            .annotate(**aggregates)
+        company_counts = {
+            row["company_id"]: row["row_count"]
+            for row in manager.values("company_id")
+            .annotate(row_count=Count("pk"))
             .order_by("company_id")
-        )
+        }
+        company_sums = defaultdict(dict)
+        for name in decimal_fields:
+            sums = defaultdict(lambda: Decimal("0"))
+            rows = manager.values_list("company_id", name).iterator(chunk_size=2000)
+            for company_id, value in rows:
+                if value is not None:
+                    sums[company_id] += (
+                        value if isinstance(value, Decimal) else Decimal(str(value))
+                    )
+            for company_id, total in sums.items():
+                company_sums[company_id][name] = str(total)
+
         result["by_company"] = [
             {
-                "company_id": row["company_id"],
-                "row_count": row["row_count"],
+                "company_id": company_id,
+                "row_count": count,
                 "decimal_sums": {
-                    name: _json_value(row[f"sum__{name}"])
+                    name: company_sums[company_id].get(name, "0")
                     for name in decimal_fields
                 },
             }
-            for row in by_company
+            for company_id, count in sorted(
+                company_counts.items(),
+                key=lambda item: (item[0] is not None, item[0] or 0),
+            )
         ]
     return result
 
