@@ -13,6 +13,7 @@ from django.db.utils import DatabaseError
 
 from core.database_migration import DatabaseMigrationError, inspect_sqlite_database
 from core.migration_reconciliation import (
+    build_business_integrity_checks,
     build_reconciliation_snapshot,
     compare_reconciliation_snapshots,
 )
@@ -64,6 +65,22 @@ class Command(BaseCommand):
             source = build_reconciliation_snapshot(alias)
             target = build_reconciliation_snapshot("default")
             differences = compare_reconciliation_snapshots(source, target)
+            source_integrity_checks = build_business_integrity_checks(alias)
+            target_integrity_checks = build_business_integrity_checks("default")
+            integrity_differences = {
+                name: {
+                    "source": source_integrity_checks[name],
+                    "target": target_integrity_checks[name],
+                }
+                for name in sorted(set(source_integrity_checks) | set(target_integrity_checks))
+                if source_integrity_checks.get(name) != target_integrity_checks.get(name)
+            }
+            source_has_integrity_issues = any(
+                item["count"] for item in source_integrity_checks.values()
+            )
+            target_has_integrity_issues = any(
+                item["count"] for item in target_integrity_checks.values()
+            )
             report = {
                 "source": str(source_path),
                 "source_integrity": integrity["integrity"],
@@ -72,8 +89,13 @@ class Command(BaseCommand):
                 "target_model_count": len(target),
                 "source_rows": sum(item["row_count"] for item in source.values()),
                 "target_rows": sum(item["row_count"] for item in target.values()),
-                "matched": not differences,
+                "matched": not differences and not source_has_integrity_issues and not target_has_integrity_issues,
                 "differences": differences,
+                "integrity_checks": {
+                    "source": source_integrity_checks,
+                    "target": target_integrity_checks,
+                    "differences": integrity_differences,
+                },
                 "models": {
                     label: {
                         "source_rows": source.get(label, {}).get("row_count"),
@@ -93,10 +115,11 @@ class Command(BaseCommand):
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_text(rendered + "\\n", encoding="utf-8")
             self.stdout.write(rendered)
-            if differences:
+            if differences or source_has_integrity_issues or target_has_integrity_issues:
                 raise CommandError(
-                    "Бізнес-звірка виявила розбіжності. Не перемикайте Kramo на PostgreSQL; "
-                    "перевірте JSON-блок differences."
+                    "Бізнес-звірка виявила розбіжності або порушення зв'язків між документами. "
+                    "Не перемикайте Kramo на PostgreSQL; перевірте JSON-блоки differences "
+                    "та integrity_checks."
                 )
             self.stdout.write(
                 self.style.SUCCESS(
