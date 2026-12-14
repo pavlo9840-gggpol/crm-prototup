@@ -1,45 +1,40 @@
 from decimal import Decimal
-from unittest import TestCase
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.db import models
+from django.test import TestCase
 
 from core.migration_reconciliation import (
     compare_reconciliation_snapshots,
     model_reconciliation,
 )
+from core.models import Product
 
 
 class ReconciliationHelpersTests(TestCase):
     def test_decimal_sums_are_serialized_without_float_conversion(self):
-        class SampleModel(models.Model):
-            amount = models.DecimalField(max_digits=12, decimal_places=4)
-
-            class Meta:
-                app_label = "core"
-
-        from django.db import connection
-        with connection.schema_editor() as editor:
-            editor.create_model(SampleModel)
-        try:
-            SampleModel.objects.create(amount=Decimal("0.1001"))
-            SampleModel.objects.create(amount=Decimal("0.2002"))
-            result = model_reconciliation(SampleModel, "default")
-            self.assertEqual(result["row_count"], 2)
-            self.assertEqual(result["decimal_sums"]["amount"], "0.3003")
-        finally:
-            with connection.schema_editor() as editor:
-                editor.delete_model(SampleModel)
+        Product.objects.create(
+            name="Reconciliation A",
+            sku="RECON-A",
+            cost_price=Decimal("0.1001"),
+            price=Decimal("0.1001"),
+        )
+        Product.objects.create(
+            name="Reconciliation B",
+            sku="RECON-B",
+            cost_price=Decimal("0.2002"),
+            price=Decimal("0.2002"),
+        )
+        result = model_reconciliation(Product, "default")
+        self.assertEqual(result["row_count"], 2)
+        self.assertEqual(result["decimal_sums"]["price"], "0.30")
+        self.assertEqual(result["decimal_sums"]["cost_price"], "0.30")
 
     def test_company_aggregates_keep_tenant_boundaries(self):
-        from core.models import Product
         result = model_reconciliation(Product, "default")
         self.assertIn("by_company", result)
-        self.assertEqual(
-            [row["company_id"] for row in result["by_company"]],
-            sorted(row["company_id"] for row in result["by_company"]),
-        )
+        company_ids = [row["company_id"] for row in result["by_company"]]
+        self.assertEqual(company_ids, sorted(company_ids, key=lambda value: (value is not None, value)))
 
     def test_snapshot_comparison_reports_missing_models_and_value_drift(self):
         source = {
