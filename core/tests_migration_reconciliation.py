@@ -16,13 +16,13 @@ class ReconciliationHelpersTests(TestCase):
         Product.objects.create(
             name="Reconciliation A",
             sku="RECON-A",
-            cost_price=Decimal("0.1001"),
+            cost_price=Decimal("0.10"),
             price=Decimal("0.1001"),
         )
         Product.objects.create(
             name="Reconciliation B",
             sku="RECON-B",
-            cost_price=Decimal("0.2002"),
+            cost_price=Decimal("0.20"),
             price=Decimal("0.2002"),
         )
         result = model_reconciliation(Product, "default")
