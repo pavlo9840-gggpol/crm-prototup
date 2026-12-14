@@ -195,7 +195,7 @@ class Command(BaseCommand):
                 format="json",
                 natural_foreign=True,
                 natural_primary=True,
-                all=True,
+                use_base_manager=True,
                 exclude=["contenttypes", "auth.permission", "sessions"],
                 verbosity=0,
             )
