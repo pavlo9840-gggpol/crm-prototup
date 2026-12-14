@@ -8,6 +8,8 @@ from pathlib import Path
 from django.conf import settings
 from django.core.management import BaseCommand, CommandError
 from django.db import connections
+from django.db.migrations.recorder import MigrationRecorder
+from django.db.utils import DatabaseError
 
 from core.database_migration import DatabaseMigrationError, inspect_sqlite_database
 from core.migration_reconciliation import (
@@ -46,6 +48,19 @@ class Command(BaseCommand):
         try:
             source_connection.ensure_connection()
             integrity = inspect_sqlite_database(source_path)
+            source_migrations = MigrationRecorder(source_connection).applied_migrations()
+            target_migrations = MigrationRecorder(connections["default"]).applied_migrations()
+            if source_migrations != target_migrations:
+                missing = sorted(source_migrations - target_migrations)
+                extra = sorted(target_migrations - source_migrations)
+                raise CommandError(
+                    "Стан міграцій SQLite та PostgreSQL відрізняється; "
+                    "бізнес-звірку зупинено. "
+                    + json.dumps(
+                        {"missing_on_target": missing, "extra_on_target": extra},
+                        ensure_ascii=False,
+                    )
+                )
             source = build_reconciliation_snapshot(alias)
             target = build_reconciliation_snapshot("default")
             differences = compare_reconciliation_snapshots(source, target)
@@ -91,6 +106,10 @@ class Command(BaseCommand):
             )
         except DatabaseMigrationError as exc:
             raise CommandError(str(exc)) from exc
+        except DatabaseError as exc:
+            raise CommandError(
+                f"Помилка читання під час бізнес-звірки; жодних змін не виконано: {exc}"
+            ) from exc
         finally:
             source_connection.close()
             connections.databases.pop(alias, None)
