@@ -194,7 +194,6 @@ class Command(BaseCommand):
                 output=str(fixture_path),
                 format="json",
                 natural_foreign=True,
-                natural_primary=True,
                 use_base_manager=True,
                 exclude=["contenttypes", "auth.permission", "sessions"],
                 verbosity=0,
