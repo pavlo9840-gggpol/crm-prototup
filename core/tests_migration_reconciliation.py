@@ -5,6 +5,7 @@ from django.core.management.base import CommandError
 from django.test import TestCase
 
 from core.migration_reconciliation import (
+    build_business_integrity_checks,
     compare_reconciliation_snapshots,
     model_reconciliation,
 )
@@ -35,6 +36,14 @@ class ReconciliationHelpersTests(TestCase):
         self.assertIn("by_company", result)
         company_ids = [row["company_id"] for row in result["by_company"]]
         self.assertEqual(company_ids, sorted(company_ids, key=lambda value: (value is not None, value)))
+
+
+    def test_financial_integrity_checks_are_reported_for_empty_database(self):
+        checks = build_business_integrity_checks("default")
+        self.assertIn("settlement_payment_document_cardinality", checks)
+        self.assertIn("bank_reconciliation_amount_mismatch", checks)
+        self.assertIn("return_item_references_different_sale", checks)
+        self.assertTrue(all(item["count"] == 0 for item in checks.values()))
 
     def test_snapshot_comparison_reports_missing_models_and_value_drift(self):
         source = {
