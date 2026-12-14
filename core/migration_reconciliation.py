@@ -7,7 +7,7 @@ from collections import defaultdict
 from decimal import Decimal
 
 from django.apps import apps
-from django.db.models import Count
+from django.db.models import Count, F, Q
 
 
 EXCLUDED_MODELS = {
@@ -111,3 +111,81 @@ def compare_reconciliation_snapshots(source, target):
         elif source[label] != target[label]:
             differences[label] = {"source": source[label], "target": target[label]}
     return differences
+
+
+def build_business_integrity_checks(alias):
+    """Count cross-document and cross-company violations of model save invariants."""
+    def model(name):
+        return apps.get_model("core", name)._base_manager.using(alias)
+
+    checks = {
+        "sale_item_company_mismatch": model("SaleItem").filter(
+            company__isnull=False, sale__company__isnull=False
+        ).exclude(company_id=F("sale__company_id")),
+        "sale_item_product_company_mismatch": model("SaleItem").filter(
+            company__isnull=False, product__company__isnull=False
+        ).exclude(company_id=F("product__company_id")),
+        "purchase_item_company_mismatch": model("PurchaseItem").filter(
+            company__isnull=False, purchase__company__isnull=False
+        ).exclude(company_id=F("purchase__company_id")),
+        "purchase_item_product_company_mismatch": model("PurchaseItem").filter(
+            company__isnull=False, product__company__isnull=False
+        ).exclude(company_id=F("product__company_id")),
+        "return_item_references_different_sale": model("SaleReturnItem").exclude(
+            sale_item__sale_id=F("sale_return__sale_id")
+        ),
+        "settlement_payment_document_cardinality": model("SettlementPayment").filter(
+            Q(sale__isnull=True, purchase__isnull=True)
+            | Q(sale__isnull=False, purchase__isnull=False)
+        ),
+        "settlement_payment_company_mismatch": model("SettlementPayment").filter(
+            Q(sale__isnull=False) & ~Q(company_id=F("sale__company_id"))
+            | Q(purchase__isnull=False) & ~Q(company_id=F("purchase__company_id"))
+        ),
+        "settlement_payment_advance_method_mismatch": model("SettlementPayment").filter(
+            Q(payment_method="advance", advance__isnull=True)
+            | Q(payment_method__in=["cash", "card", "bank"], advance__isnull=False)
+        ),
+        "advance_party_cardinality": model("AccountAdvance").filter(
+            Q(party_type="customer", customer__isnull=True)
+            | Q(party_type="customer", supplier__isnull=False)
+            | Q(party_type="supplier", supplier__isnull=True)
+            | Q(party_type="supplier", customer__isnull=False)
+            | ~Q(party_type__in=["customer", "supplier"])
+        ),
+        "advance_party_company_mismatch": model("AccountAdvance").filter(
+            Q(customer__isnull=False) & ~Q(company_id=F("customer__company_id"))
+            | Q(supplier__isnull=False) & ~Q(company_id=F("supplier__company_id"))
+        ),
+        "advance_remaining_exceeds_original": model("AccountAdvance").filter(
+            remaining__gt=F("amount")
+        ),
+        "bank_reconciliation_source_cardinality": model("BankReconciliation").filter(
+            Q(settlement_payment__isnull=True, account_advance__isnull=True)
+            | Q(settlement_payment__isnull=False, account_advance__isnull=False)
+        ),
+        "bank_reconciliation_company_mismatch": model("BankReconciliation").filter(
+            Q(bank_transaction__isnull=False) & ~Q(company_id=F("bank_transaction__company_id"))
+            | Q(settlement_payment__isnull=False) & ~Q(company_id=F("settlement_payment__company_id"))
+            | Q(account_advance__isnull=False) & ~Q(company_id=F("account_advance__company_id"))
+        ),
+        "bank_reconciliation_amount_mismatch": model("BankReconciliation").filter(
+            Q(settlement_payment__isnull=False)
+            & ~Q(bank_transaction__amount=F("settlement_payment__amount"))
+            | Q(account_advance__isnull=False)
+            & ~Q(bank_transaction__amount=F("account_advance__amount"))
+        ),
+        "bank_reconciliation_non_bank_source": model("BankReconciliation").filter(
+            Q(settlement_payment__isnull=False)
+            & ~Q(settlement_payment__payment_method="bank")
+            | Q(account_advance__isnull=False)
+            & ~Q(account_advance__payment_method="bank")
+        ),
+    }
+    return {
+        name: {
+            "count": queryset.count(),
+            "sample_ids": list(queryset.order_by("pk").values_list("pk", flat=True)[:10]),
+        }
+        for name, queryset in checks.items()
+    }
