@@ -30,11 +30,11 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
+        if connections["default"].vendor != "postgresql":
+            raise CommandError("Цільова БД має бути PostgreSQL. Жодних змін не виконано.")
         source_path = Path(options["source"]).expanduser().resolve()
         if not source_path.is_file():
             raise CommandError(f"SQLite snapshot не знайдено: {source_path}")
-        if connections["default"].vendor != "postgresql":
-            raise CommandError("Цільова БД має бути PostgreSQL. Жодних змін не виконано.")
 
         alias = "kramo_reconciliation_source"
         if alias in settings.DATABASES:
