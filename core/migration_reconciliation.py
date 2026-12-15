@@ -7,7 +7,8 @@ from collections import defaultdict
 from decimal import Decimal
 
 from django.apps import apps
-from django.db.models import Count, F, Q
+from django.db.models import Count, DecimalField, F, Q, Sum, Value
+from django.db.models.functions import Coalesce
 
 
 EXCLUDED_MODELS = {
@@ -118,7 +119,55 @@ def build_business_integrity_checks(alias):
     def model(name):
         return apps.get_model("core", name)._base_manager.using(alias)
 
+    money_zero = Value(Decimal("0.00"), output_field=DecimalField(max_digits=14, decimal_places=2))
+    active_payment_sum = Sum(
+        "settlement_payments__amount",
+        filter=Q(settlement_payments__is_void=False),
+        output_field=DecimalField(max_digits=14, decimal_places=2),
+    )
+    sale_totals = model("Sale").annotate(
+        settled=Coalesce(active_payment_sum, money_zero),
+    )
+    purchase_totals = model("Purchase").annotate(
+        settled=Coalesce(
+            Sum("settlement_payments__amount", filter=Q(settlement_payments__is_void=False),
+                output_field=DecimalField(max_digits=14, decimal_places=2)),
+            money_zero,
+        )
+    )
+    advance_totals = model("AccountAdvance").filter(is_void=False).annotate(
+        applied=Coalesce(
+            Sum("applications__amount", filter=Q(applications__is_void=False),
+                output_field=DecimalField(max_digits=14, decimal_places=2)),
+            money_zero,
+        )
+    )
+    return_totals = model("SaleReturn").annotate(
+        items_total=Coalesce(
+            Sum(F("items__quantity") * F("items__price"),
+                output_field=DecimalField(max_digits=14, decimal_places=2)),
+            money_zero,
+        )
+    )
     checks = {
+        "sale_initial_payment_exceeds_total": sale_totals.filter(
+            cash_amount__gt=F("total") - F("card_amount")
+        ),
+        "sale_settlement_exceeds_outstanding": sale_totals.filter(
+            settled__gt=F("total") - F("cash_amount") - F("card_amount")
+        ),
+        "purchase_settlement_exceeds_total": purchase_totals.filter(
+            settled__gt=F("total")
+        ),
+        "advance_remaining_does_not_match_applications": advance_totals.exclude(
+            remaining=F("amount") - F("applied")
+        ),
+        "advance_applications_exceed_original_amount": advance_totals.filter(
+            applied__gt=F("amount")
+        ),
+        "sale_return_items_total_mismatch": return_totals.exclude(
+            total=F("items_total")
+        ),
         "sale_item_company_mismatch": model("SaleItem").filter(
             company__isnull=False, sale__company__isnull=False
         ).exclude(company_id=F("sale__company_id")),
