@@ -186,6 +186,52 @@ def build_business_integrity_checks(alias):
             ~Q(company_id=F("inventory_count__company_id"))
             | ~Q(company_id=F("product__company_id"))
         ),
+        "stock_adjustment_product_company_mismatch": model("StockAdjustment").filter(
+            company__isnull=False, product__company__isnull=False
+        ).exclude(company_id=F("product__company_id")),
+        "bank_transaction_account_company_mismatch": model("BankTransaction").exclude(
+            company_id=F("account__company_id")
+        ),
+        "settlement_payment_cash_operation_company_mismatch": model("SettlementPayment").filter(
+            cash_operation__isnull=False
+        ).filter(
+            ~Q(company_id=F("cash_operation__company_id"))
+            | ~Q(company_id=F("cash_operation__shift__company_id"))
+        ),
+        "settlement_payment_cash_operation_amount_mismatch": model("SettlementPayment").filter(
+            cash_operation__isnull=False
+        ).filter(
+            Q(sale__isnull=False) & ~Q(cash_operation__amount=F("amount"))
+            | Q(purchase__isnull=False) & ~Q(cash_operation__amount=-F("amount"))
+        ),
+        "settlement_payment_reversal_company_mismatch": model("SettlementPayment").filter(
+            reversal_operation__isnull=False
+        ).filter(
+            ~Q(company_id=F("reversal_operation__company_id"))
+            | ~Q(company_id=F("reversal_operation__shift__company_id"))
+        ),
+        "settlement_payment_reversal_amount_mismatch": model("SettlementPayment").filter(
+            reversal_operation__isnull=False
+        ).filter(
+            Q(sale__isnull=False) & ~Q(reversal_operation__amount=-F("amount"))
+            | Q(purchase__isnull=False) & ~Q(reversal_operation__amount=F("amount"))
+        ),
+        "advance_cash_operation_company_mismatch": model("AccountAdvance").filter(
+            cash_operation__isnull=False
+        ).filter(
+            ~Q(company_id=F("cash_operation__company_id"))
+            | ~Q(company_id=F("cash_operation__shift__company_id"))
+        ),
+        "bank_reconciliation_direction_mismatch": model("BankReconciliation").filter(
+            Q(settlement_payment__sale__isnull=False)
+            & ~Q(bank_transaction__direction="income")
+            | Q(settlement_payment__purchase__isnull=False)
+            & ~Q(bank_transaction__direction="expense")
+            | Q(account_advance__party_type="customer")
+            & ~Q(bank_transaction__direction="income")
+            | Q(account_advance__party_type="supplier")
+            & ~Q(bank_transaction__direction="expense")
+        ),
         "settlement_payment_document_cardinality": model("SettlementPayment").filter(
             Q(sale__isnull=True, purchase__isnull=True)
             | Q(sale__isnull=False, purchase__isnull=False)
