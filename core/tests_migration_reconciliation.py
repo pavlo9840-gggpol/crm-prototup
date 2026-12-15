@@ -11,8 +11,9 @@ from core.migration_reconciliation import (
     model_reconciliation,
 )
 from core.models import (
-    BankAccount, BankReconciliation, BankTransaction, CashOperation, Customer,
-    Product, Sale, SettlementPayment, Shift,
+    AccountAdvance, BankAccount, BankReconciliation, BankTransaction, CashOperation,
+    Customer, Product, Purchase, Sale, SaleReturn, SaleReturnItem, SettlementPayment,
+    Shift, Supplier,
 )
 from core.tests_tenant_helpers import create_test_company
 
@@ -112,6 +113,57 @@ class ReconciliationHelpersTests(TestCase):
         checks = build_business_integrity_checks("default")
         self.assertEqual(checks["bank_transaction_account_company_mismatch"]["count"], 1)
         self.assertEqual(checks["bank_reconciliation_direction_mismatch"]["count"], 1)
+
+    def test_financial_totals_detect_overpayments_advance_drift_and_return_mismatch(self):
+        User = get_user_model()
+        owner = User.objects.create_superuser("financial-reconcile-owner", "", "secret")
+        company = create_test_company(owner, "Financial reconciliation")
+        customer = Customer.objects.create(company=company, name="Customer", phone="0507654321")
+        supplier = Supplier.objects.create(company=company, name="Supplier")
+        sale = Sale.objects.create(
+            company=company, cashier=owner, customer=customer,
+            total=Decimal("1000.00"), cash_amount=Decimal("100.00"),
+        )
+        SettlementPayment.objects.create(
+            company=company, sale=sale, amount=Decimal("950.00"),
+            payment_method="bank", created_by=owner,
+        )
+        advance = AccountAdvance.objects.create(
+            company=company, party_type=AccountAdvance.CUSTOMER, customer=customer,
+            amount=Decimal("100.00"), remaining=Decimal("70.00"),
+            payment_method="bank", created_by=owner,
+        )
+        SettlementPayment.objects.create(
+            company=company, sale=sale, advance=advance, amount=Decimal("50.00"),
+            payment_method="advance", created_by=owner,
+        )
+        purchase = Purchase.objects.create(
+            company=company, supplier=supplier, user=owner, total=Decimal("100.00"),
+        )
+        SettlementPayment.objects.create(
+            company=company, purchase=purchase, amount=Decimal("110.00"),
+            payment_method="bank", created_by=owner,
+        )
+        product = Product.objects.create(name="Return item", sku="RETURN-1")
+        from core.models import SaleItem
+        sale_item = SaleItem.objects.create(
+            company=company, sale=sale, product=product, quantity=Decimal("2.000"),
+            original_price=Decimal("10.00"), price=Decimal("10.00"),
+        )
+        sale_return = SaleReturn.objects.create(
+            company=company, sale=sale, user=owner, total=Decimal("25.00"),
+        )
+        SaleReturnItem.objects.create(
+            company=company, sale_return=sale_return, sale_item=sale_item,
+            quantity=Decimal("2.000"), price=Decimal("10.00"),
+        )
+
+        checks = build_business_integrity_checks("default")
+        self.assertEqual(checks["sale_settlement_exceeds_outstanding"]["count"], 1)
+        self.assertEqual(checks["purchase_settlement_exceeds_total"]["count"], 1)
+        self.assertEqual(checks["advance_remaining_does_not_match_applications"]["count"], 1)
+        self.assertEqual(checks["advance_applications_exceed_original_amount"]["count"], 0)
+        self.assertEqual(checks["sale_return_items_total_mismatch"]["count"], 1)
 
     def test_snapshot_comparison_reports_missing_models_and_value_drift(self):
         source = {
