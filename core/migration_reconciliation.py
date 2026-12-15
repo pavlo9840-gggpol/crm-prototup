@@ -134,6 +134,58 @@ def build_business_integrity_checks(alias):
         "return_item_references_different_sale": model("SaleReturnItem").exclude(
             sale_item__sale_id=F("sale_return__sale_id")
         ),
+        "sale_shift_company_mismatch": model("Sale").filter(
+            company__isnull=False, shift__isnull=False, shift__company__isnull=False
+        ).exclude(company_id=F("shift__company_id")),
+        "sale_customer_company_mismatch": model("Sale").filter(
+            company__isnull=False, customer__isnull=False, customer__company__isnull=False
+        ).exclude(company_id=F("customer__company_id")),
+        "cash_operation_shift_company_mismatch": model("CashOperation").filter(
+            company__isnull=False, shift__company__isnull=False
+        ).exclude(company_id=F("shift__company_id")),
+        "stock_movement_product_company_mismatch": model("StockMovement").filter(
+            company__isnull=False, product__company__isnull=False
+        ).exclude(company_id=F("product__company_id")),
+        "stock_batch_product_company_mismatch": model("StockBatch").filter(
+            company_id__isnull=False, product__company__isnull=False
+        ).exclude(company_id=F("product__company_id")),
+        "stock_batch_purchase_item_mismatch": model("StockBatch").filter(
+            purchase_item__isnull=False
+        ).filter(
+            ~Q(company_id=F("purchase_item__company_id"))
+            | ~Q(product_id=F("purchase_item__product_id"))
+        ),
+        "stock_batch_remaining_out_of_range": model("StockBatch").filter(
+            Q(remaining_quantity__lt=0)
+            | Q(remaining_quantity__gt=F("received_quantity"))
+        ),
+        "batch_allocation_sale_item_company_mismatch": model("BatchAllocation").filter(
+            ~Q(company_id=F("sale_item__company_id"))
+        ),
+        "batch_allocation_batch_company_mismatch": model("BatchAllocation").filter(
+            ~Q(company_id=F("batch__company_id"))
+        ),
+        "batch_allocation_product_mismatch": model("BatchAllocation").exclude(
+            sale_item__product_id=F("batch__product_id")
+        ),
+        "batch_allocation_returned_exceeds_allocated": model("BatchAllocation").filter(
+            Q(quantity__lte=0)
+            | Q(returned_quantity__lt=0)
+            | Q(returned_quantity__gt=F("quantity"))
+        ),
+        "stock_serial_product_company_mismatch": model("StockSerialUnit").filter(
+            ~Q(company_id=F("product__company_id"))
+        ),
+        "stock_serial_sale_item_mismatch": model("StockSerialUnit").filter(
+            sale_item__isnull=False
+        ).filter(
+            ~Q(company_id=F("sale_item__company_id"))
+            | ~Q(product_id=F("sale_item__product_id"))
+        ),
+        "inventory_count_item_company_mismatch": model("InventoryCountItem").filter(
+            ~Q(company_id=F("inventory_count__company_id"))
+            | ~Q(company_id=F("product__company_id"))
+        ),
         "settlement_payment_document_cardinality": model("SettlementPayment").filter(
             Q(sale__isnull=True, purchase__isnull=True)
             | Q(sale__isnull=False, purchase__isnull=False)
