@@ -10,7 +10,10 @@ from core.migration_reconciliation import (
     compare_reconciliation_snapshots,
     model_reconciliation,
 )
-from core.models import CashOperation, Product, Sale, Shift
+from core.models import (
+    BankAccount, BankReconciliation, BankTransaction, CashOperation, Customer,
+    Product, Sale, SettlementPayment, Shift,
+)
 from core.tests_tenant_helpers import create_test_company
 
 
@@ -75,6 +78,40 @@ class ReconciliationHelpersTests(TestCase):
         self.assertEqual(checks["sale_shift_company_mismatch"]["sample_ids"], [sale.pk])
         self.assertEqual(checks["cash_operation_shift_company_mismatch"]["count"], 1)
         self.assertEqual(checks["cash_operation_shift_company_mismatch"]["sample_ids"], [operation.pk])
+
+
+    def test_bank_cutover_checks_detect_account_and_direction_mismatches(self):
+        User = get_user_model()
+        owner_a = User.objects.create_superuser("bank-reconcile-a", "", "secret")
+        owner_b = User.objects.create_superuser("bank-reconcile-b", "", "secret")
+        company_a = create_test_company(owner_a, "Bank reconciliation A")
+        company_b = create_test_company(owner_b, "Bank reconciliation B")
+        account_b = BankAccount.objects.create(
+            company=company_b, bank_name="Foreign bank", iban="UA123456789012345678901234567"
+        )
+        customer = Customer.objects.create(company=company_a, name="Customer", phone="0501234567")
+        sale = Sale.objects.create(
+            company=company_a, cashier=owner_a, customer=customer, total=Decimal("75.00")
+        )
+        payment = SettlementPayment.objects.create(
+            company=company_a, sale=sale, amount=Decimal("75.00"),
+            payment_method="bank", created_by=owner_a,
+        )
+        # bulk_create deliberately simulates legacy/corrupted rows that bypass save() guards.
+        transaction = BankTransaction(
+            company=company_a, account=account_b, transaction_date="2026-12-15",
+            direction=BankTransaction.EXPENSE, category="Legacy mismatch",
+            amount=Decimal("75.00"), created_by=owner_a,
+        )
+        BankTransaction.objects.bulk_create([transaction])
+        BankReconciliation.objects.bulk_create([BankReconciliation(
+            company=company_a, bank_transaction=transaction,
+            settlement_payment=payment, matched_by=owner_a,
+        )])
+
+        checks = build_business_integrity_checks("default")
+        self.assertEqual(checks["bank_transaction_account_company_mismatch"]["count"], 1)
+        self.assertEqual(checks["bank_reconciliation_direction_mismatch"]["count"], 1)
 
     def test_snapshot_comparison_reports_missing_models_and_value_drift(self):
         source = {
