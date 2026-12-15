@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase
@@ -9,7 +10,8 @@ from core.migration_reconciliation import (
     compare_reconciliation_snapshots,
     model_reconciliation,
 )
-from core.models import Product
+from core.models import CashOperation, Product, Sale, Shift
+from core.tests_tenant_helpers import create_test_company
 
 
 class ReconciliationHelpersTests(TestCase):
@@ -44,6 +46,35 @@ class ReconciliationHelpersTests(TestCase):
         self.assertIn("bank_reconciliation_amount_mismatch", checks)
         self.assertIn("return_item_references_different_sale", checks)
         self.assertTrue(all(item["count"] == 0 for item in checks.values()))
+
+
+    def test_cash_and_sale_records_cannot_cross_company_shift_boundaries(self):
+        User = get_user_model()
+        owner_a = User.objects.create_superuser("reconcile-owner-a", "", "secret")
+        owner_b = User.objects.create_superuser("reconcile-owner-b", "", "secret")
+        company_a = create_test_company(owner_a, "Reconciliation A")
+        company_b = create_test_company(owner_b, "Reconciliation B")
+        foreign_shift = Shift.objects.create(company=company_b, cashier=owner_b)
+
+        sale = Sale.objects.create(
+            company=company_a,
+            cashier=owner_a,
+            shift=foreign_shift,
+            total=Decimal("25.00"),
+        )
+        operation = CashOperation.objects.create(
+            company=company_a,
+            shift=foreign_shift,
+            user=owner_a,
+            kind="in",
+            amount=Decimal("10.00"),
+        )
+
+        checks = build_business_integrity_checks("default")
+        self.assertEqual(checks["sale_shift_company_mismatch"]["count"], 1)
+        self.assertEqual(checks["sale_shift_company_mismatch"]["sample_ids"], [sale.pk])
+        self.assertEqual(checks["cash_operation_shift_company_mismatch"]["count"], 1)
+        self.assertEqual(checks["cash_operation_shift_company_mismatch"]["sample_ids"], [operation.pk])
 
     def test_snapshot_comparison_reports_missing_models_and_value_drift(self):
         source = {
