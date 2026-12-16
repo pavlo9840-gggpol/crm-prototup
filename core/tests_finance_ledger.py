@@ -669,6 +669,8 @@ class BankImportTests(TestCase):
         shift = Shift.objects.create(company=self.company, cashier=self.owner, opening_cash=Decimal("100.00"))
         CashOperation.objects.create(company=self.company, shift=shift, user=self.owner, kind="in", amount=Decimal("50.00"), note="Внесення")
         CashOperation.objects.create(company=self.company, shift=shift, user=self.owner, kind="out", amount=Decimal("-20.00"), note="Інкасація")
+        CashOperation.objects.create(company=self.company, shift=shift, user=self.owner, kind="adjust", amount=Decimal("10.00"), note="Додаткова готівка")
+        CashOperation.objects.create(company=self.company, shift=shift, user=self.owner, kind="adjust", amount=Decimal("-5.00"), note="Корекція нестачі")
         BankTransaction.objects.create(company=self.company, account=self.account, transaction_date=self.today.isoformat(),
             direction="income", category="Оплата", amount=Decimal("300.00"), created_by=self.owner)
         BankTransaction.objects.create(company=self.company, account=self.account, transaction_date=self.today.isoformat(),
@@ -680,12 +682,30 @@ class BankImportTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.context["cash_in"], Decimal("50.00"))
         self.assertEqual(response.context["cash_out"], Decimal("20.00"))
+        self.assertEqual(response.context["cash_adjust"], Decimal("5.00"))
+        self.assertEqual(response.context["cash_net"], Decimal("35.00"))
         self.assertEqual(response.context["bank_in"], Decimal("300.00"))
         self.assertEqual(response.context["bank_out"], Decimal("80.00"))
-        self.assertEqual(response.context["total_net"], Decimal("250.00"))
+        self.assertEqual(response.context["total_net"], Decimal("255.00"))
+        self.assertEqual(response.context["daily_rows"][0]["cash_adjust"], Decimal("5.00"))
+        self.assertEqual(response.context["daily_rows"][0]["net"], Decimal("255.00"))
         self.assertEqual(len(response.context["daily_rows"]), 1)
         self.assertContains(response, "Внесення")
         self.assertNotContains(response, "999.00")
+
+    def test_finance_overview_includes_signed_cash_drawer_adjustments(self):
+        shift = Shift.objects.create(company=self.company, cashier=self.owner, opening_cash=Decimal("100.00"))
+        CashOperation.objects.create(company=self.company, shift=shift, user=self.owner, kind="adjust",
+                                     amount=Decimal("12.50"), note="Плюсова корекція")
+        CashOperation.objects.create(company=self.company, shift=shift, user=self.owner, kind="adjust",
+                                     amount=Decimal("-2.50"), note="Мінусова корекція")
+        self.client.force_login(self.owner)
+        response = self.client.get(reverse("finance_overview"), {
+            "from": timezone.localdate().isoformat(), "to": timezone.localdate().isoformat(),
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["cash_adjust"], Decimal("10.00"))
+        self.assertContains(response, "Корекції каси")
 
     def test_cashier_cannot_import_statement(self):
         cashier = get_user_model().objects.create_user(username="bank-import-cashier", password="secret")

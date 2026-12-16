@@ -165,7 +165,7 @@ def cashflow_report(request):
     for day in sorted(daily, reverse=True):
         row = daily[day]
         row["date"] = day
-        row["cash_net"] = row["cash_in"] - row["cash_out"]
+        row["cash_net"] = row["cash_in"] - row["cash_out"] + row["cash_adjust"]
         row["bank_net"] = row["bank_in"] - row["bank_out"]
         row["net"] = row["cash_net"] + row["bank_net"]
         daily_rows.append(row)
@@ -176,9 +176,9 @@ def cashflow_report(request):
         "daily_rows": daily_rows,
         "cash_in": cash_in, "cash_out": cash_out, "cash_adjust": cash_adjust,
         "bank_in": bank_in, "bank_out": bank_out,
-        "cash_net": cash_in - cash_out, "bank_net": bank_in - bank_out,
+        "cash_net": cash_in - cash_out + cash_adjust, "bank_net": bank_in - bank_out,
         "total_in": cash_in + bank_in, "total_out": cash_out + bank_out,
-        "total_net": cash_in - cash_out + bank_in - bank_out,
+        "total_net": cash_in - cash_out + cash_adjust + bank_in - bank_out,
     })
 
 
@@ -260,6 +260,7 @@ def finance_overview(request):
     )
     cash_in = cash_ops.filter(kind="in").aggregate(total=Sum("amount"))["total"] or zero
     cash_out = -(cash_ops.filter(kind="out").aggregate(total=Sum("amount"))["total"] or zero)
+    cash_adjust = cash_ops.filter(kind="adjust").aggregate(total=Sum("amount"))["total"] or zero
     bank_ops = BankTransaction.objects.filter(
         company=request.company, transaction_date__gte=date_from,
         transaction_date__lte=date_to, is_void=False,
@@ -286,6 +287,7 @@ def finance_overview(request):
             ("Операційні витрати", expenses),
             ("Операційний результат", operating_result),
             ("Каса: внесення", cash_in), ("Каса: вилучення", cash_out),
+            ("Каса: корекції залишку", cash_adjust),
             ("Банк: надходження", bank_in), ("Банк: списання", bank_out),
         ]
         for label, amount in rows:
@@ -307,7 +309,7 @@ def finance_overview(request):
         "other_income": other_income, "expenses": expenses,
         "operating_result": operating_result, "expense_rows": expense_rows,
         "units": units,
-        "cash_in": cash_in, "cash_out": cash_out,
+        "cash_in": cash_in, "cash_out": cash_out, "cash_adjust": cash_adjust,
         "bank_in": bank_in, "bank_out": bank_out,
     })
 
