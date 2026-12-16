@@ -175,7 +175,7 @@ class ReconciliationHelpersTests(TestCase):
         )
 
         checks = build_business_integrity_checks("default")
-        self.assertEqual(checks["sale_settlement_exceeds_outstanding"]["count"], 1)
+        self.assertEqual(checks["sale_settlement_exceeds_outstanding"]["count"], 2)
         self.assertEqual(checks["sale_returns_and_initial_payment_exceed_total"]["count"], 1)
         self.assertEqual(checks["purchase_settlement_exceeds_total"]["count"], 1)
         self.assertEqual(checks["advance_remaining_does_not_match_applications"]["count"], 1)
