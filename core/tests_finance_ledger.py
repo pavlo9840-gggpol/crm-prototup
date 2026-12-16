@@ -693,6 +693,28 @@ class BankImportTests(TestCase):
         self.assertContains(response, "Внесення")
         self.assertNotContains(response, "999.00")
 
+    def test_cashflow_daily_rows_use_local_timezone_near_midnight(self):
+        from datetime import datetime, time as datetime_time
+
+        report_date = timezone.localdate()
+        shift = Shift.objects.create(company=self.company, cashier=self.owner, opening_cash=Decimal("0.00"))
+        operation = CashOperation.objects.create(
+            company=self.company, shift=shift, user=self.owner,
+            kind="in", amount=Decimal("17.00"), note="Після місцевої півночі",
+        )
+        local_timestamp = timezone.make_aware(datetime.combine(report_date, datetime_time(0, 30)))
+        CashOperation.objects.filter(pk=operation.pk).update(created_at=local_timestamp)
+
+        response = self.client.get(reverse("cashflow_report"), {
+            "from": report_date.isoformat(), "to": report_date.isoformat(),
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["cash_in"], Decimal("17.00"))
+        self.assertEqual(len(response.context["daily_rows"]), 1)
+        self.assertEqual(response.context["daily_rows"][0]["date"], report_date)
+        self.assertEqual(response.context["daily_rows"][0]["cash_net"], Decimal("17.00"))
+
     def test_finance_overview_includes_signed_cash_drawer_adjustments(self):
         shift = Shift.objects.create(company=self.company, cashier=self.owner, opening_cash=Decimal("100.00"))
         CashOperation.objects.create(company=self.company, shift=shift, user=self.owner, kind="adjust",
