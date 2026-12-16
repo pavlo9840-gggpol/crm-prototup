@@ -70,6 +70,21 @@ class CashTest(TestCase):
         body = {"items": [{"id": self.p.pk, "qty": 3, "price": 30}], **kw}
         return self.cs.post("/pos/checkout/", json.dumps(body), content_type="application/json")
 
+    def test_amount_only_shift_opening_seeds_cash_drawer(self):
+        response = self.cs.post("/shift/", {"action": "open", "cash": "123.40"})
+        self.assertEqual(response.status_code, 302)
+        from core.models import Shift
+        shift = Shift.objects.get(company=self.company, cashier=self.cashier)
+        self.assertEqual(shift.opening_cash, Decimal("123.40"))
+        self.assertEqual(self.cash.total(shift.opening_counts), 12340)
+        self.assertEqual(self.cash.total(shift.drawer), 12340)
+
+    def test_negative_amount_only_shift_opening_is_rejected(self):
+        response = self.cs.post("/shift/", {"action": "open", "cash": "-10.00"})
+        self.assertEqual(response.status_code, 302)
+        from core.models import Shift
+        self.assertFalse(Shift.objects.filter(company=self.company, cashier=self.cashier).exists())
+
     def test_change_plan_uses_drawer(self):
         # drawer: only 2x 20 and 1x 50 -> change 40 must be 2x20
         self.cs.post("/shift/", {"action": "open", "c_2000": "2", "c_5000": "1"})
