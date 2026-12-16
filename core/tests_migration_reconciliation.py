@@ -12,8 +12,8 @@ from core.migration_reconciliation import (
 )
 from core.models import (
     AccountAdvance, BankAccount, BankReconciliation, BankTransaction, CashOperation,
-    Customer, Product, Purchase, Sale, SaleReturn, SaleReturnItem, SettlementPayment,
-    Shift, Supplier,
+    Customer, Product, Purchase, Sale, SaleItem, SaleReturn, SaleReturnItem,
+    SettlementPayment, Shift, Supplier,
 )
 from core.tests_tenant_helpers import create_test_company
 
@@ -43,30 +43,12 @@ class ReconciliationHelpersTests(TestCase):
         company_ids = [row["company_id"] for row in result["by_company"]]
         self.assertEqual(company_ids, sorted(company_ids, key=lambda value: (value is not None, value)))
 
-
     def test_financial_integrity_checks_are_reported_for_empty_database(self):
-        returned_sale = Sale.objects.create(
-            company=company, cashier=owner, customer=customer,
-            total=Decimal("100.00"), cash_amount=Decimal("50.00"),
-        )
-        returned_item = SaleItem.objects.create(
-            company=company, sale=returned_sale, product=product,
-            quantity=Decimal("1.000"), original_price=Decimal("50.00"),
-            price=Decimal("50.00"),
-        )
-        returned_document = SaleReturn.objects.create(
-            company=company, sale=returned_sale, user=owner, total=Decimal("60.00"),
-        )
-        SaleReturnItem.objects.create(
-            company=company, sale_return=returned_document, sale_item=returned_item,
-            quantity=Decimal("1.000"), price=Decimal("60.00"),
-        )
         checks = build_business_integrity_checks("default")
         self.assertIn("settlement_payment_document_cardinality", checks)
         self.assertIn("bank_reconciliation_amount_mismatch", checks)
         self.assertIn("return_item_references_different_sale", checks)
         self.assertTrue(all(item["count"] == 0 for item in checks.values()))
-
 
     def test_cash_and_sale_records_cannot_cross_company_shift_boundaries(self):
         User = get_user_model()
@@ -95,7 +77,6 @@ class ReconciliationHelpersTests(TestCase):
         self.assertEqual(checks["sale_shift_company_mismatch"]["sample_ids"], [sale.pk])
         self.assertEqual(checks["cash_operation_shift_company_mismatch"]["count"], 1)
         self.assertEqual(checks["cash_operation_shift_company_mismatch"]["sample_ids"], [operation.pk])
-
 
     def test_bank_cutover_checks_detect_account_and_direction_mismatches(self):
         User = get_user_model()
@@ -161,7 +142,6 @@ class ReconciliationHelpersTests(TestCase):
             payment_method="bank", created_by=owner,
         )
         product = Product.objects.create(name="Return item", sku="RETURN-1")
-        from core.models import SaleItem
         sale_item = SaleItem.objects.create(
             company=company, sale=sale, product=product, quantity=Decimal("2.000"),
             original_price=Decimal("10.00"), price=Decimal("10.00"),
@@ -172,6 +152,25 @@ class ReconciliationHelpersTests(TestCase):
         SaleReturnItem.objects.create(
             company=company, sale_return=sale_return, sale_item=sale_item,
             quantity=Decimal("2.000"), price=Decimal("10.00"),
+        )
+
+        # A separate sale verifies that returned goods reduce the outstanding balance
+        # and that initial cash plus returns cannot exceed the original sale total.
+        returned_sale = Sale.objects.create(
+            company=company, cashier=owner, customer=customer,
+            total=Decimal("100.00"), cash_amount=Decimal("50.00"),
+        )
+        returned_item = SaleItem.objects.create(
+            company=company, sale=returned_sale, product=product,
+            quantity=Decimal("1.000"), original_price=Decimal("60.00"),
+            price=Decimal("60.00"),
+        )
+        returned_document = SaleReturn.objects.create(
+            company=company, sale=returned_sale, user=owner, total=Decimal("60.00"),
+        )
+        SaleReturnItem.objects.create(
+            company=company, sale_return=returned_document, sale_item=returned_item,
+            quantity=Decimal("1.000"), price=Decimal("60.00"),
         )
 
         checks = build_business_integrity_checks("default")
