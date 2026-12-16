@@ -2271,8 +2271,14 @@ def shift_view(request):
         if action == "open" and not shift:
             counts = _counts_from_post(request, "c_", {})
             cash_total = cashlib.to_dec(cashlib.total(counts))
-            if not counts and dec(request.POST.get("cash")):
-                cash_total = dec(request.POST.get("cash"), D0)
+            if not counts and request.POST.get("cash") not in (None, ""):
+                cash_total = dec(request.POST.get("cash"), None)
+                if cash_total is None or cash_total < 0:
+                    messages.error(request, "Вкажіть коректну невід’ємну суму початкової готівки.")
+                    return redirect("shift")
+                # Legacy amount-only opening must also seed the denomination drawer.
+                counts = cashlib.decompose(cashlib.to_kop(cash_total))
+                cash_total = cashlib.to_dec(cashlib.total(counts))
             Shift.objects.create(company=request.company, cashier=request.user, opening_cash=cash_total,
                                  opening_counts=cashlib.store(counts), drawer=cashlib.store(counts))
             return redirect("pos")
