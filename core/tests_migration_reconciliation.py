@@ -45,6 +45,22 @@ class ReconciliationHelpersTests(TestCase):
 
 
     def test_financial_integrity_checks_are_reported_for_empty_database(self):
+        returned_sale = Sale.objects.create(
+            company=company, cashier=owner, customer=customer,
+            total=Decimal("100.00"), cash_amount=Decimal("50.00"),
+        )
+        returned_item = SaleItem.objects.create(
+            company=company, sale=returned_sale, product=product,
+            quantity=Decimal("1.000"), original_price=Decimal("50.00"),
+            price=Decimal("50.00"),
+        )
+        returned_document = SaleReturn.objects.create(
+            company=company, sale=returned_sale, user=owner, total=Decimal("60.00"),
+        )
+        SaleReturnItem.objects.create(
+            company=company, sale_return=returned_document, sale_item=returned_item,
+            quantity=Decimal("1.000"), price=Decimal("60.00"),
+        )
         checks = build_business_integrity_checks("default")
         self.assertIn("settlement_payment_document_cardinality", checks)
         self.assertIn("bank_reconciliation_amount_mismatch", checks)
@@ -160,6 +176,7 @@ class ReconciliationHelpersTests(TestCase):
 
         checks = build_business_integrity_checks("default")
         self.assertEqual(checks["sale_settlement_exceeds_outstanding"]["count"], 1)
+        self.assertEqual(checks["sale_returns_and_initial_payment_exceed_total"]["count"], 1)
         self.assertEqual(checks["purchase_settlement_exceeds_total"]["count"], 1)
         self.assertEqual(checks["advance_remaining_does_not_match_applications"]["count"], 1)
         self.assertEqual(checks["advance_applications_exceed_original_amount"]["count"], 0)
