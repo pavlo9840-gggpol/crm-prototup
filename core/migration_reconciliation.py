@@ -7,7 +7,7 @@ from collections import defaultdict
 from decimal import Decimal
 
 from django.apps import apps
-from django.db.models import Count, DecimalField, F, Q, Sum, Value
+from django.db.models import Count, DecimalField, F, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 
 
@@ -125,8 +125,20 @@ def build_business_integrity_checks(alias):
         filter=Q(settlement_payments__is_void=False),
         output_field=DecimalField(max_digits=14, decimal_places=2),
     )
+    sale_return_total = (
+        model("SaleReturn")
+        .filter(sale_id=OuterRef("pk"))
+        .order_by()
+        .values("sale_id")
+        .annotate(total=Sum("total"))
+        .values("total")[:1]
+    )
     sale_totals = model("Sale").annotate(
         settled=Coalesce(active_payment_sum, money_zero),
+        returned=Coalesce(
+            Subquery(sale_return_total, output_field=DecimalField(max_digits=14, decimal_places=2)),
+            money_zero,
+        ),
     )
     purchase_totals = model("Purchase").annotate(
         settled=Coalesce(
@@ -154,7 +166,10 @@ def build_business_integrity_checks(alias):
             cash_amount__gt=F("total") - F("card_amount")
         ),
         "sale_settlement_exceeds_outstanding": sale_totals.filter(
-            settled__gt=F("total") - F("cash_amount") - F("card_amount")
+            settled__gt=F("total") - F("cash_amount") - F("card_amount") - F("returned")
+        ),
+        "sale_returns_and_initial_payment_exceed_total": sale_totals.filter(
+            cash_amount__gt=F("total") - F("card_amount") - F("returned")
         ),
         "purchase_settlement_exceeds_total": purchase_totals.filter(
             settled__gt=F("total")
