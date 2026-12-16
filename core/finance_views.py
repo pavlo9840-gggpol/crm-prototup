@@ -145,7 +145,8 @@ def cashflow_report(request):
 
     daily = {}
     for op in cash_operations:
-        day = op.created_at.date()
+        # Keep daily buckets aligned with the local-time date used by the queryset filter.
+        day = timezone.localtime(op.created_at).date()
         row = daily.setdefault(day, {"cash_in": Decimal("0.00"), "cash_out": Decimal("0.00"), "cash_adjust": Decimal("0.00"), "bank_in": Decimal("0.00"), "bank_out": Decimal("0.00")})
         if op.kind == "in":
             row["cash_in"] += op.amount
