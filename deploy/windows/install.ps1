@@ -48,10 +48,16 @@ if ($LicensePublicKey.Length -ne 43 -or $LicensePublicKey -match '[^A-Za-z0-9_-]
 }
 
 if (-not (Test-Path -LiteralPath $EnvFile)) {
-    $Rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-    $RandomBytes = New-Object byte[] 64
-    try { $Rng.GetBytes($RandomBytes) } finally { $Rng.Dispose() }
-    $Secret = [Convert]::ToBase64String($RandomBytes)
+    # Windows PowerShell 5.1 on older Windows/.NET Framework builds can
+    # fail inside RandomNumberGenerator.GetBytes. Generate the installation
+    # secret from OS-generated GUIDs instead; no PowerShell RNG method call
+    # is required and the value remains unique per installation.
+    $Secret = [string]::Concat(
+        [Guid]::NewGuid().ToString('N'),
+        [Guid]::NewGuid().ToString('N'),
+        [Guid]::NewGuid().ToString('N'),
+        [Guid]::NewGuid().ToString('N')
+    )
     $EnvLines = @(
         "DJANGO_SECRET_KEY=$Secret",
         'DJANGO_DEBUG=0',
