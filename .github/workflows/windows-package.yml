@@ -53,6 +53,61 @@ jobs:
           $Compiler = Join-Path "${env:ProgramFiles(x86)}" "Inno Setup 6\ISCC.exe"
           & $Compiler ./deploy/windows/Kramo.iss
           if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
+      - name: Install, reinstall, and verify Windows service rollback
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $Installer = (Get-ChildItem './deploy/windows/build/installer/Kramo-Setup-*.exe' | Select-Object -First 1).FullName
+          if (-not $Installer) { throw 'Compiled Kramo installer was not found.' }
+          $InstallLog = Join-Path $env:TEMP 'Kramo-CI-first-install.log'
+          $PowerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          $InstallArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/LOG=$InstallLog")
+          $FirstInstall = Start-Process -FilePath $Installer -ArgumentList $InstallArgs -Wait -PassThru
+          if ($FirstInstall.ExitCode -ne 0) { throw "First Kramo installation failed with exit code $($FirstInstall.ExitCode). See $InstallLog." }
+
+          function Assert-KramoHealthy {
+            $Service = Get-Service -Name 'KramoLocalCRM' -ErrorAction Stop
+            if ($Service.Status -ne 'Running') { throw "KramoLocalCRM is not running (status: $($Service.Status))." }
+            $Healthy = $false
+            for ($Attempt = 0; $Attempt -lt 30; $Attempt++) {
+              try {
+                $Response = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/login/' -TimeoutSec 3
+                if ($Response.StatusCode -ge 200 -and $Response.StatusCode -lt 500) { $Healthy = $true; break }
+              } catch { Start-Sleep -Seconds 2 }
+            }
+            if (-not $Healthy) { throw 'KramoLocalCRM did not pass the HTTP health check.' }
+          }
+
+          Assert-KramoHealthy
+          $DataRoot = Join-Path $env:ProgramData 'Kramo'
+          $Marker = Join-Path (Join-Path $DataRoot 'data') 'ci-reinstall-preservation.marker'
+          Set-Content -LiteralPath $Marker -Value 'preserve-me' -Encoding ASCII
+
+          $ReinstallLog = Join-Path $env:TEMP 'Kramo-CI-reinstall.log'
+          $ReinstallArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/LOG=$ReinstallLog")
+          $Reinstall = Start-Process -FilePath $Installer -ArgumentList $ReinstallArgs -Wait -PassThru
+          if ($Reinstall.ExitCode -ne 0) { throw "Kramo reinstall failed with exit code $($Reinstall.ExitCode). See $ReinstallLog." }
+          if (-not (Test-Path -LiteralPath $Marker)) { throw 'Reinstall removed persistent customer data.' }
+          Assert-KramoHealthy
+
+          # Inject a failure after the new service registration. The installer trap
+          # must unregister the failed wrapper, restore the saved XML and restart
+          # the previously working service without touching customer data.
+          $InstallScript = Join-Path $env:ProgramFiles 'Kramo\install.ps1'
+          $OriginalScript = [System.IO.File]::ReadAllText($InstallScript)
+          $Anchor = "Write-Progress -Activity 'Встановлення Kramo CRM' -Status 'Резервна копія та оновлення структури бази' -PercentComplete 75"
+          if (-not $OriginalScript.Contains($Anchor)) { throw 'Could not locate the post-registration failure injection point.' }
+          $InjectedScript = $OriginalScript.Replace($Anchor, "throw 'CI injected failure after service registration.';" + [Environment]::NewLine + $Anchor)
+          [System.IO.File]::WriteAllText($InstallScript, $InjectedScript, [System.Text.UTF8Encoding]::new($false))
+          try {
+            $Failure = Start-Process -FilePath $PowerShell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $InstallScript) -Wait -PassThru
+            if ($Failure.ExitCode -eq 0) { throw 'Injected installer failure unexpectedly returned success.' }
+          } finally {
+            [System.IO.File]::WriteAllText($InstallScript, $OriginalScript, [System.Text.UTF8Encoding]::new($false))
+          }
+          if (-not (Test-Path -LiteralPath $Marker)) { throw 'Failure rollback removed persistent customer data.' }
+          Assert-KramoHealthy
+          Write-Host 'First install, reinstall, customer-data preservation and failed-upgrade rollback passed.'
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4
         with:
