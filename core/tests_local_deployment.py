@@ -1324,6 +1324,8 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         self.assertIn("CreateOutputMsgPage(wpWelcome", installer_ui)
         self.assertIn("install.log", installer_ui)
         self.assertIn("CurStep = ssPostInstall", installer_ui)
+        self.assertIn("ExpandConstant('{sys}\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe')", installer_ui)
+        self.assertIn("ExpandConstant('{app}\\\\install.ps1')", installer_ui)
         self.assertIn("RaiseException('Встановлення Kramo завершилося з помилкою", installer_ui)
         self.assertIn("install.log", installer_ui)
         self.assertIn("Flags: postinstall nowait skipifsilent", installer_ui)
