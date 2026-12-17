@@ -1299,6 +1299,8 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         self.assertIn("Kramo service did not pass the local HTTP health check", installer)
         self.assertIn("Saved previous service configuration for rollback", installer)
         self.assertIn("Previous SQLite database snapshot restored", installer)
+        self.assertIn("$PreviousDatabaseBackup", installer)
+        self.assertIn("if ($HadExistingService -and (Test-Path -LiteralPath $PreviousServiceConfig))", installer)
         self.assertIn("preinstall-", installer)
         self.assertIn("$ServiceRegistrationAttempted", installer)
         self.assertIn("Start-Service -Name $ServiceName -ErrorAction Stop", installer)
