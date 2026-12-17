@@ -37,6 +37,9 @@ jobs:
               throw "PowerShell syntax validation failed for $File"
             }
           }
+          [xml]$ServiceTemplate = Get-Content -Raw './deploy/windows/service.xml'
+          if ($ServiceTemplate.service.id -ne 'KramoLocalCRM') { throw 'WinSW service XML id is invalid.' }
+          if ((Get-Content -Raw './deploy/windows/service.xml').Contains(([string][char]92 + 'n'))) { throw 'WinSW service XML contains a literal newline escape.' }
       - name: Create ephemeral CI-only 20-day beta license
         run: |
           python -m pip install --disable-pip-version-check cryptography
