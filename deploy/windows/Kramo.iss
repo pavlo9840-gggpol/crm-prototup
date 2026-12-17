@@ -35,7 +35,6 @@ Name: "{autodesktop}\Kramo CRM"; Filename: "{app}\desktop\Kramo.Desktop.exe"; Ta
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
 [Run]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\install.ps1"""; Flags: waituntilterminated; StatusMsg: "Крок 1/4: перевірка ліцензії та конфігурації..."
 Filename: "{app}\desktop\Kramo.Desktop.exe"; Description: "Запустити Kramo CRM"; Flags: postinstall nowait skipifsilent; StatusMsg: "Запуск Kramo CRM..."
 [Code]
 var
@@ -99,9 +98,24 @@ begin
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+ ResultCode: Integer;
+ PowerShell: String;
+ Parameters: String;
 begin
  if CurStep = ssInstall then
   InstallFilesStarted := True;
+ if CurStep = ssPostInstall then
+ begin
+  WizardForm.StatusLabel.Caption := 'Kramo: перевірка конфігурації, реєстрація служби, міграція бази та перевірка готовності...';
+  WizardForm.Update;
+  PowerShell := ExpandConstant('{sys}\\WindowsPowerShell\\v1.0\\powershell.exe');
+  Parameters := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\\install.ps1') + '"';
+  if not Exec(PowerShell, Parameters, ExpandConstant('{app}'), SW_SHOW, ewWaitUntilTerminated, ResultCode) then
+   RaiseException('Не вдалося запустити сценарій встановлення Kramo. Перевірте права адміністратора та повторіть спробу.');
+  if ResultCode <> 0 then
+   RaiseException('Встановлення Kramo завершилося з помилкою (код ' + IntToStr(ResultCode) + '). Дані користувача збережено. Журнал: %ProgramData%\\Kramo\\logs\\install.log');
+ end;
  if CurStep = ssDone then
   SetupCompleted := True;
 end;
