@@ -79,6 +79,49 @@ jobs:
           }
 
           Assert-KramoHealthy
+
+          # Exercise the real first-run wizard and confirm the packaged
+          # 20-day beta token is discovered from the installer's root folder.
+          $EnvFile = Join-Path $env:ProgramData 'Kramo\kramo.env'
+          Get-Content -LiteralPath $EnvFile | ForEach-Object {
+            $Pair = $_ -split '=', 2
+            if ($Pair.Count -eq 2) { [Environment]::SetEnvironmentVariable($Pair[0], $Pair[1], 'Process') }
+          }
+          $AppDirectory = Join-Path $env:ProgramFiles 'Kramo\app'
+          $PythonExe = Join-Path $env:ProgramFiles 'Kramo\runtime\python.exe'
+          $ManagePy = Join-Path $AppDirectory 'manage.py'
+          $Smoke = @"
+from datetime import timedelta
+from django.conf import settings
+from django.test import Client
+from core.models import LicenseActivation
+from core.licensing import get_active_license
+
+assert settings.KRAMO_BETA_LICENSE_TOKEN.startswith("AZ1."), "packaged beta token was not loaded"
+client = Client(HTTP_HOST="127.0.0.1")
+response = client.post("/setup/", {
+    "business_type": "general_retail",
+    "shop_name": "Kramo CI Beta Store",
+    "username": "ci-beta-owner",
+    "email": "ci@example.test",
+    "password": "CI-Owner-Strong-Password-2026!",
+    "password_confirm": "CI-Owner-Strong-Password-2026!",
+})
+assert response.status_code == 302, f"first-run setup failed: {response.status_code}"
+response = client.get("/activate/")
+assert response.status_code == 302, f"automatic beta activation failed: {response.status_code}"
+activation = LicenseActivation.objects.get(pk=1)
+assert activation.expires_at - activation.activated_at == timedelta(days=20), "beta license is not exactly 20 days"
+assert get_active_license() is not None, "activated beta license is not accepted by runtime verifier"
+print("First-run setup and embedded 20-day beta activation passed.")
+"@
+          Push-Location $AppDirectory
+          try {
+            & $PythonExe $ManagePy shell -c $Smoke
+            $SmokeExitCode = $LASTEXITCODE
+          } finally { Pop-Location }
+          if ($SmokeExitCode -ne 0) { throw 'First-run setup or embedded beta activation smoke test failed.' }
+
           $DataRoot = Join-Path $env:ProgramData 'Kramo'
           $Marker = Join-Path (Join-Path $DataRoot 'data') 'ci-reinstall-preservation.marker'
           Set-Content -LiteralPath $Marker -Value 'preserve-me' -Encoding ASCII
