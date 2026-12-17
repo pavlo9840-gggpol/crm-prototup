@@ -95,9 +95,10 @@ jobs:
           # the previously working service without touching customer data.
           $InstallScript = Join-Path $env:ProgramFiles 'Kramo\install.ps1'
           $OriginalScript = [System.IO.File]::ReadAllText($InstallScript)
-          $Anchor = "try {" + [Environment]::NewLine + "    Start-Service -Name $ServiceName -ErrorAction Stop"
-          if (-not $OriginalScript.Contains($Anchor)) { throw 'Could not locate the post-registration failure injection point.' }
-          $InjectedScript = $OriginalScript.Replace($Anchor, "throw 'CI injected failure after database migration.';" + [Environment]::NewLine + $Anchor)
+          $Anchor = 'Start-Service -Name $ServiceName -ErrorAction Stop'
+          $AnchorIndex = $OriginalScript.LastIndexOf($Anchor)
+          if ($AnchorIndex -lt 0) { throw 'Could not locate the post-migration failure injection point.' }
+          $InjectedScript = $OriginalScript.Insert($AnchorIndex, "throw 'CI injected failure after database migration.';" + [Environment]::NewLine + '    ')
           [System.IO.File]::WriteAllText($InstallScript, $InjectedScript, [System.Text.UTF8Encoding]::new($false))
           try {
             & $PowerShell -NoProfile -ExecutionPolicy Bypass -File $InstallScript
