@@ -1,3 +1,6 @@
+from datetime import timedelta
+
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -19,12 +22,19 @@ def activate_license(request):
         raise PermissionDenied
 
     current = LicenseActivation.objects.filter(pk=1).first()
-    if request.method == "POST":
-        token = request.POST.get("license_key", "")
+    beta_token = getattr(settings, "KRAMO_BETA_LICENSE_TOKEN", "")
+    auto_beta = request.method == "GET" and current is None and bool(beta_token)
+    token = beta_token if auto_beta else (
+        request.POST.get("license_key", "") if request.method == "POST" else ""
+    )
+
+    if token:
         try:
             installation_id = get_installation_id()
             claims = verify_license_token(token, expected_installation_id=installation_id)
-            active_users = StaffMembership.objects.filter(company=request.company, is_active=True).values("user_id").distinct().count()
+            active_users = StaffMembership.objects.filter(
+                company=request.company, is_active=True
+            ).values("user_id").distinct().count()
             if active_users > claims["max_users"]:
                 raise LicenseError(
                     f"У ліцензії дозволено {claims['max_users']} користувач(ів), "
@@ -33,6 +43,13 @@ def activate_license(request):
         except LicenseError as exc:
             messages.error(request, str(exc))
         else:
+            # The model's auto_now_add timestamp is the durable first-use marker.
+            # Re-submitting the same beta token cannot extend that timestamp.
+            activated_at = current.activated_at if current and claims["trial_days"] else timezone.now() if claims["trial_days"] else None
+            expires_at = (
+                activated_at + timedelta(days=claims["trial_days"])
+                if claims["trial_days"] else claims["expires_at"]
+            )
             LicenseActivation.objects.update_or_create(
                 pk=1,
                 defaults={
@@ -40,17 +57,22 @@ def activate_license(request):
                     "license_id": claims["license_id"],
                     "plan": claims["plan"],
                     "issued_at": claims["issued_at"],
-                    "expires_at": claims["expires_at"],
+                    "expires_at": expires_at,
                     "max_users": claims["max_users"],
                     "max_workstations": claims["max_workstations"],
                     "features": claims["features"],
                 },
             )
-            messages.success(request, "Ліцензію Kramo успішно активовано.")
+            messages.success(
+                request,
+                "Бета-ліцензію Kramo активовано на 20 днів від першого запуску."
+                if claims["trial_days"] else "Ліцензію Kramo успішно активовано.",
+            )
             return redirect("dashboard")
 
     return render(request, "core/license_activation.html", {
         "activation": current,
         "today": timezone.localdate(),
         "installation_id": get_installation_id(),
+        "beta_trial": auto_beta,
     })
