@@ -91,7 +91,16 @@ LOGIN_REDIRECT_URL = "/"
 LOGOUT_REDIRECT_URL = "/login/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-AUTOZAPAZ_LICENSE_PUBLIC_KEY = os.environ.get("AUTOZAPAZ_LICENSE_PUBLIC_KEY", "")
+_license_config_path = BASE_DIR / "license-config.json"
+try:
+    import json as _json
+    _license_config = _json.loads(_license_config_path.read_text(encoding="utf-8")) if _license_config_path.is_file() else {}
+except (OSError, ValueError):
+    _license_config = {}
+AUTOZAPAZ_LICENSE_PUBLIC_KEY = os.environ.get(
+    "AUTOZAPAZ_LICENSE_PUBLIC_KEY", _license_config.get("public_key", "")
+)
+KRAMO_BETA_LICENSE_TOKEN = _license_config.get("beta_token", "")
 LICENSE_ENFORCEMENT_ENABLED = os.environ.get(
     "AUTOZAPAZ_REQUIRE_LICENSE", "0" if DEBUG else "1"
 ) == "1"
