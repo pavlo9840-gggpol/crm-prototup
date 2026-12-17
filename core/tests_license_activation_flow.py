@@ -60,3 +60,48 @@ class LicenseActivationFlowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(LicenseActivation.objects.exists())
         self.assertContains(response, "активних облікових записів")
+
+
+    @override_settings(KRAMO_BETA_LICENSE_TOKEN="signed-beta-token")
+    @patch("core.license_views.verify_license_token")
+    def test_embedded_beta_token_auto_activates_for_twenty_days_on_first_visit(self, verify):
+        verify.return_value = dict(
+            self.claims,
+            trial_days=20,
+            license_type="beta_trial",
+            expires_at=None,
+        )
+
+        before = timezone.now()
+        response = self.client.get("/activate/")
+        after = timezone.now()
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, "/")
+        activation = LicenseActivation.objects.get(pk=1)
+        self.assertGreaterEqual(activation.activated_at, before)
+        self.assertLessEqual(activation.activated_at, after)
+        self.assertEqual(activation.expires_at - activation.activated_at, timedelta(days=20))
+        self.assertEqual(activation.token, "signed-beta-token")
+
+    @override_settings(KRAMO_BETA_LICENSE_TOKEN="signed-beta-token")
+    @patch("core.license_views.verify_license_token")
+    def test_reentering_embedded_beta_key_does_not_restart_trial_clock(self, verify):
+        verify.return_value = dict(
+            self.claims,
+            trial_days=20,
+            license_type="beta_trial",
+            expires_at=None,
+        )
+        first = self.client.get("/activate/")
+        self.assertEqual(first.status_code, 302)
+        activation = LicenseActivation.objects.get(pk=1)
+        original_started_at = activation.activated_at
+        original_expiry = activation.expires_at
+
+        response = self.client.post("/activate/", {"license_key": "signed-beta-token"})
+
+        self.assertEqual(response.status_code, 302)
+        activation.refresh_from_db()
+        self.assertEqual(activation.activated_at, original_started_at)
+        self.assertEqual(activation.expires_at, original_expiry)
