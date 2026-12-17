@@ -1528,7 +1528,7 @@ class LicenseActivation(models.Model):
     max_users = models.PositiveIntegerField("Максимум користувачів", default=1)
     max_workstations = models.PositiveIntegerField("Максимум робочих місць", default=1)
     features = models.JSONField("Доступні модулі", default=list, blank=True)
-    activated_at = models.DateTimeField("Активовано", auto_now_add=True)
+    activated_at = models.DateTimeField("Активовано", default=timezone.now, editable=False)
     updated_at = models.DateTimeField("Оновлено", auto_now=True)
 
     class Meta:
