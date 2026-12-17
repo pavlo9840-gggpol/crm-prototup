@@ -90,14 +90,14 @@ jobs:
           if (-not (Test-Path -LiteralPath $Marker)) { throw 'Reinstall removed persistent customer data.' }
           Assert-KramoHealthy
 
-          # Inject a failure after the new service registration. The installer trap
+          # Inject a failure after database migration. The installer trap
           # must unregister the failed wrapper, restore the saved XML and restart
           # the previously working service without touching customer data.
           $InstallScript = Join-Path $env:ProgramFiles 'Kramo\install.ps1'
           $OriginalScript = [System.IO.File]::ReadAllText($InstallScript)
-          $Anchor = "Write-Progress -Activity 'Встановлення Kramo CRM' -Status 'Резервна копія та оновлення структури бази' -PercentComplete 75"
+          $Anchor = "try {" + [Environment]::NewLine + "    Start-Service -Name $ServiceName -ErrorAction Stop"
           if (-not $OriginalScript.Contains($Anchor)) { throw 'Could not locate the post-registration failure injection point.' }
-          $InjectedScript = $OriginalScript.Replace($Anchor, "throw 'CI injected failure after service registration.';" + [Environment]::NewLine + $Anchor)
+          $InjectedScript = $OriginalScript.Replace($Anchor, "throw 'CI injected failure after database migration.';" + [Environment]::NewLine + $Anchor)
           [System.IO.File]::WriteAllText($InstallScript, $InjectedScript, [System.Text.UTF8Encoding]::new($false))
           try {
             & $PowerShell -NoProfile -ExecutionPolicy Bypass -File $InstallScript
