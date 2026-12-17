@@ -61,6 +61,7 @@ def activate_license(request):
                     "plan": claims["plan"],
                     "issued_at": claims["issued_at"],
                     "expires_at": expires_at,
+                    "activated_at": activated_at,
                     "max_users": claims["max_users"],
                     "max_workstations": claims["max_workstations"],
                     "features": claims["features"],
