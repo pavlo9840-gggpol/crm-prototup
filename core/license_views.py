@@ -46,9 +46,10 @@ def activate_license(request):
             # The model's auto_now_add timestamp is the durable first-use marker.
             # Re-submitting the same beta token cannot extend that timestamp.
             trial_days = claims.get("trial_days")
-            activated_at = (
-                current.activated_at if current else timezone.now()
-            ) if trial_days else None
+            # Persist a first-activation timestamp for every license. Beta
+            # expiry is calculated from this exact stored value, not a second
+            # clock read performed by the model during INSERT.
+            activated_at = current.activated_at if current else timezone.now()
             expires_at = (
                 activated_at + timedelta(days=trial_days)
                 if trial_days else claims["expires_at"]
