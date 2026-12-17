@@ -125,3 +125,25 @@ def issue_license_token(record):
     payload = json.dumps(claims, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     signature = _load_signing_key().sign(payload)
     return "AZ1." + _b64(payload) + "." + _b64(signature)
+
+
+def issue_beta_trial_token():
+    """Create the shared, signed 20-day Kramo beta token for a test build."""
+    from django.utils import timezone
+
+    claims = {
+        "version": 1,
+        "license_id": "KRAMO-BETA-20D",
+        "installation_id": "*",
+        "customer": "Kramo beta testing",
+        "plan": "start",
+        "issued_at": timezone.now().isoformat(),
+        "license_type": "beta_trial",
+        "trial_days": 20,
+        "max_users": 2,
+        "max_workstations": 1,
+        "features": [],
+    }
+    payload = json.dumps(claims, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    signature = _load_signing_key().sign(payload)
+    return "AZ1." + _b64(payload) + "." + _b64(signature)
