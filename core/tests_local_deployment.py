@@ -1307,7 +1307,11 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         installer_ui = (deploy / "Kramo.iss").read_text(encoding="utf-8")
         self.assertIn("CreateOutputMsgPage(wpWelcome", installer_ui)
         self.assertIn("install.log", installer_ui)
+        self.assertIn("CurStep = ssPostInstall", installer_ui)
+        self.assertIn("RaiseException('Встановлення Kramo завершилося з помилкою", installer_ui)
+        self.assertIn("install.log", installer_ui)
         self.assertIn("Flags: postinstall nowait skipifsilent", installer_ui)
+        self.assertNotIn('Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\\install.ps1"""', installer_ui)
         self.assertIn('Filename: "{app}\\desktop\\Kramo.Desktop.exe"', installer_ui)
 
     def test_windows_service_is_not_exposed_to_lan_and_data_is_separate(self):
