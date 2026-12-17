@@ -61,7 +61,7 @@ Copy-Item (Join-Path $RepoRoot 'deploy\windows\update.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\configure-lan-firewall.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\Caddyfile.lan.example') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\update-config.json') $Stage
-@{ public_key = $LicensePublicKey; beta_token = $BetaLicenseToken } | ConvertTo-Json | Set-Content -Path (Join-Path $App 'license-config.json') -Encoding ASCII
+@{ public_key = $LicensePublicKey; beta_token = $BetaLicenseToken } | ConvertTo-Json | Set-Content -Path (Join-Path $Stage 'license-config.json') -Encoding ASCII
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\Kramo.iss') $Tools
 
 & (Join-Path $Runtime 'python.exe') (Join-Path $App 'manage.py') collectstatic --noinput
