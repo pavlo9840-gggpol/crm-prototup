@@ -102,3 +102,10 @@ python scripts/build_update_feed.py `
 ```
 
 Upload the ZIP to the exact `package_url` and publish `latest.json` at the configured `feed_url` over HTTPS. Publish the ZIP first and `latest.json` last, so clients never see a feed entry pointing to a package that is not yet available. Keep the signed release directory and private key in publisher-controlled storage.
+## Automatic 20-day beta activation
+
+The Windows package can contain a signed beta token. After initial store setup, the first visit to the activation page automatically activates it. The 20-day clock starts at local first activation, not when the installer was built. Re-entering the same token does not restart the trial.
+
+The beta token uses START, allows 2 users and 1 workstation, and is shared by copies of that specific beta build. It is not bound to one installation UUID; this is intentional for beta testing, not commercial licensing. Offline tokens cannot be revoked immediately. After 20 days, a regular license is required.
+
+GitHub Actions creates an ephemeral Ed25519 keypair only for its CI artifact. That artifact is for installer verification, not a permanent release key. To build a beta installer signed by the real publisher, run scripts/issue_beta_license.py on the protected publisher machine with KRAMO_LICENSE_PUBLISHER_ENABLED=1, KRAMO_LICENSE_PRIVATE_KEY_FILE, KRAMO_LICENSE_KEY_PASSWORD and AUTOZAPAZ_LICENSE_PUBLIC_KEY configured. Set KRAMO_LICENSE_PUBLIC_KEY and KRAMO_BETA_LICENSE_TOKEN in the build environment, then run deploy/windows/build.ps1. Keep the private key out of the repository and client package; only the public key and signed token are embedded in license-config.json.
