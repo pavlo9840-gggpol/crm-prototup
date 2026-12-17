@@ -1,12 +1,12 @@
 from django.contrib.auth import get_user_model
-from django.test import TestCase, override_settings
+from django.test import TransactionTestCase, override_settings
 from django.urls import reverse
 
 from core.models import Company, StaffMembership
 from core.tenancy import create_local_store
 
 
-class FirstRunSetupTests(TestCase):
+class FirstRunSetupTests(TransactionTestCase):
     def _create_existing_installation(self, username):
         User = get_user_model()
         owner = User.objects.create_superuser(username=username, password="Strong-Existing-Pass-123!")
