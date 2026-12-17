@@ -50,7 +50,7 @@ def get_installation_id():
     return str(identity.installation_id)
 
 
-def verify_license_token(token, *, now=None, expected_installation_id=None):
+def verify_license_token(token, *, now=None, expected_installation_id=None, activation_started_at=None):
     """Return validated claims or raise LicenseError; never contacts a server."""
     token = (token or "").strip()
     if len(token) > 8192:
@@ -87,24 +87,37 @@ def verify_license_token(token, *, now=None, expected_installation_id=None):
     license_id = claims.get("license_id")
     plan = claims.get("plan")
     bound_id = claims.get("installation_id")
-    try:
-        bound_id = str(uuid.UUID(str(bound_id)))
-    except (ValueError, TypeError, AttributeError) as exc:
-        raise LicenseError("Ліцензія не прив'язана до конкретної інсталяції.") from exc
-    if expected_installation_id is not None and bound_id != str(expected_installation_id):
-        raise LicenseError("Цей ліцензійний ключ виданий для іншої інсталяції АвтоЗапасу.")
+    is_beta_trial = claims.get("license_type") == "beta_trial"
+    if is_beta_trial and bound_id == "*":
+        pass
+    else:
+        try:
+            bound_id = str(uuid.UUID(str(bound_id)))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise LicenseError("Ліцензія не прив'язана до конкретної інсталяції.") from exc
+        if expected_installation_id is not None and bound_id != str(expected_installation_id):
+            raise LicenseError("Цей ліцензійний ключ виданий для іншої інсталяції Kramo.")
     if not isinstance(license_id, str) or not license_id.strip() or len(license_id) > 80:
         raise LicenseError("У ліцензії немає коректного ідентифікатора.")
     if plan not in {"start", "pro", "business"}:
         raise LicenseError("У ліцензії вказано невідомий тариф.")
 
     issued_at = _parse_datetime(claims.get("issued_at"), "issued_at")
-    expires_at = _parse_datetime(claims.get("expires_at"), "expires_at")
     current = now or timezone.now()
     if issued_at.timestamp() > current.timestamp() + 300:
         raise LicenseError("Дата видачі ліцензії знаходиться в майбутньому.")
-    if expires_at <= current:
-        raise LicenseError("Строк дії ліцензії завершився.")
+    if is_beta_trial:
+        trial_days = claims.get("trial_days")
+        if type(trial_days) is not int or trial_days != 20:
+            raise LicenseError("Некоректна тривалість бета-доступу.")
+        expires_at = activation_started_at + __import__("datetime").timedelta(days=trial_days) if activation_started_at else None
+        if expires_at and current >= expires_at:
+            raise LicenseError("Строк бета-тестування Kramo завершився.")
+    else:
+        trial_days = None
+        expires_at = _parse_datetime(claims.get("expires_at"), "expires_at")
+        if expires_at <= current:
+            raise LicenseError("Строк дії ліцензії завершився.")
 
     max_users = claims.get("max_users", 1)
     max_workstations = claims.get("max_workstations", 1)
@@ -128,6 +141,8 @@ def verify_license_token(token, *, now=None, expected_installation_id=None):
         "plan": plan,
         "issued_at": issued_at,
         "expires_at": expires_at,
+        "trial_days": trial_days,
+        "license_type": "beta_trial" if is_beta_trial else "standard",
         "max_users": max_users,
         "max_workstations": max_workstations,
         "features": sorted(set(features)),
@@ -144,7 +159,11 @@ def get_active_license():
     if not activation:
         return None
     try:
-        claims = verify_license_token(activation.token, expected_installation_id=get_installation_id())
+        claims = verify_license_token(
+            activation.token,
+            expected_installation_id=get_installation_id(),
+            activation_started_at=activation.activated_at,
+        )
     except LicenseError:
         return None
     if claims["license_id"] != activation.license_id:
