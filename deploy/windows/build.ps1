@@ -62,6 +62,15 @@ Copy-Item (Join-Path $RepoRoot 'deploy\windows\configure-lan-firewall.ps1') $Sta
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\Caddyfile.lan.example') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\update-config.json') $Stage
 @{ public_key = $LicensePublicKey; beta_token = $BetaLicenseToken } | ConvertTo-Json | Set-Content -Path (Join-Path $Stage 'license-config.json') -Encoding ASCII
+# Fail the build early if the root-level license config expected by install.ps1 is absent or malformed.
+$StagedLicenseConfig = Join-Path $Stage 'license-config.json'
+if (-not (Test-Path -LiteralPath $StagedLicenseConfig)) { throw 'Staged license-config.json is missing from the installer payload root.' }
+$StagedLicense = Get-Content -Raw -LiteralPath $StagedLicenseConfig | ConvertFrom-Json
+if ([string]$StagedLicense.public_key -ne $LicensePublicKey -or [string]$StagedLicense.beta_token -ne $BetaLicenseToken) {
+    throw 'Staged license-config.json does not match the configured publisher key and beta token.'
+}
+if (-not (Test-Path -LiteralPath (Join-Path $Stage 'install.ps1'))) { throw 'Installer entry script is missing from the staged payload root.' }
+Write-Host 'Installer preflight: root license-config.json and install.ps1 verified.'
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\Kramo.iss') $Tools
 
 & (Join-Path $Runtime 'python.exe') (Join-Path $App 'manage.py') collectstatic --noinput
