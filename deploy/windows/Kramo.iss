@@ -69,7 +69,9 @@ begin
  { A reinstall must stop the local writer before Inno Setup overwrites app/runtime files. }
  ServiceMayNeedRestart := True;
  PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
- Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$s=Get-Service -Name KramoLocalCRM -ErrorAction SilentlyContinue; if($s -and $s.Status -ne ''Stopped''){Stop-Service -Name KramoLocalCRM -Force -ErrorAction Stop; (Get-Service -Name KramoLocalCRM).WaitForStatus(''Stopped'',[TimeSpan]::FromSeconds(45))}"';
+ { A missing service is normal on first install. Suppress Get-Service's
+   non-terminating "service not found" error and return success explicitly. }
+ Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$ErrorActionPreference=''Stop''; $s=$null; try {$s=Get-Service -Name KramoLocalCRM -ErrorAction Stop} catch [System.InvalidOperationException] {exit 0} catch {if($_.Exception.Message -match ''Cannot find any service''){exit 0}; exit 1}; if($null -eq $s){exit 0}; if($s.Status -ne ''Stopped''){Stop-Service -Name KramoLocalCRM -Force -ErrorAction Stop; (Get-Service -Name KramoLocalCRM -ErrorAction Stop).WaitForStatus(''Stopped'',[TimeSpan]::FromSeconds(45))}; exit 0"';
  if not Exec(PowerShell, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
   Result := 'Не вдалося запустити PowerShell для безпечної зупинки служби Kramo.'
  else if ResultCode <> 0 then
