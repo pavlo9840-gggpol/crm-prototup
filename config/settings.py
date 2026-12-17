@@ -101,7 +101,12 @@ AUTH_PASSWORD_VALIDATORS = [
 ]
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# Windows packages keep the publisher configuration beside the app folder
+# so install.ps1 can validate it before registering the service. Development
+# deployments may also place it directly inside BASE_DIR.
 _license_config_path = BASE_DIR / "license-config.json"
+if not _license_config_path.is_file():
+    _license_config_path = BASE_DIR.parent / "license-config.json"
 try:
     import json as _json
     _license_config = _json.loads(_license_config_path.read_text(encoding="utf-8")) if _license_config_path.is_file() else {}
