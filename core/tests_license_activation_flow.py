@@ -44,6 +44,7 @@ class LicenseActivationFlowTests(TestCase):
         self.assertEqual(activation.license_id, "beta-license-001")
         self.assertEqual(activation.plan, "start")
         self.assertEqual(activation.max_users, 2)
+        self.assertIsNotNone(activation.activated_at)
         verify.assert_called_once_with("signed-beta-key", expected_installation_id="installation-uuid")
 
     @patch("core.license_views.get_installation_id", return_value="installation-uuid")
