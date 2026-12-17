@@ -18,7 +18,7 @@ New-Item -ItemType Directory -Force -Path $App, $Runtime | Out-Null
 
 $LicensePublicKey = $env:KRAMO_LICENSE_PUBLIC_KEY
 $BetaLicenseToken = $env:KRAMO_BETA_LICENSE_TOKEN
-if (-not $BetaLicenseToken -or $BetaLicenseToken.Length -gt 8192 -or $BetaLicenseToken -notmatch '^AZ1\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+
+if (-not $BetaLicenseToken -or $BetaLicenseToken.Length -gt 8192 -or $BetaLicenseToken -notmatch '^AZ1[.]([A-Za-z0-9_-]+)[.]([A-Za-z0-9_-]+)$') { throw 'KRAMO_BETA_LICENSE_TOKEN is required and must be a signed AZ1 beta token.' }
 if (-not $LicensePublicKey -or $LicensePublicKey.Length -ne 43 -or $LicensePublicKey -match '[^A-Za-z0-9_-]') {
     throw 'KRAMO_LICENSE_PUBLIC_KEY is required and must be a 32-byte Ed25519 public key encoded as Base64URL.'
 }
