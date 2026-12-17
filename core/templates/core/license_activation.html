@@ -13,7 +13,9 @@
   {% endif %}
   <div class="card" style="background:#f7f7f7;margin:16px 0">
     <b>Код цієї інсталяції</b>
-    <p style="font-family:monospace;font-size:1.05rem;word-break:break-all;margin:8px 0">{{ installation_id }}</p>
+    <p id="installation-id" style="font-family:monospace;font-size:1.05rem;word-break:break-all;margin:8px 0">{{ installation_id }}</p>
+    <button type="button" class="btn" id="copy-installation-id" onclick="copyKramoInstallationId()">Копіювати код інсталяції</button>
+    <span id="copy-installation-feedback" class="muted" role="status" aria-live="polite"></span>
     <p class="muted">Передайте цей код постачальнику програми для випуску ліцензії. Ключ буде працювати лише на цій інсталяції.</p>
   </div>
   <form method="post">
@@ -24,4 +26,16 @@
   </form>
   <p class="muted" style="margin-top:16px">Якщо ключ не приймається, перевірте, чи він повністю скопійований та чи відповідає цій версії програми.</p>
 </div>
+<script>
+async function copyKramoInstallationId() {
+  const value = document.getElementById("installation-id").textContent.trim();
+  const feedback = document.getElementById("copy-installation-feedback");
+  try {
+    await navigator.clipboard.writeText(value);
+    feedback.textContent = "Код скопійовано. Передайте його постачальнику.";
+  } catch (error) {
+    feedback.textContent = "Автоматичне копіювання недоступне. Виділіть код і скопіюйте вручну.";
+  }
+}
+</script>
 {% endblock %}
