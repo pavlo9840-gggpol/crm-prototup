@@ -45,7 +45,7 @@ trap {
     }
     if ($MigrationStarted -and $PreviousDatabaseBackup -and (Test-Path -LiteralPath $PreviousDatabaseBackup)) {
         try {
-            Copy-Item -LiteralPath $PreviousDatabaseBackup -Destination (Join-Path $Data 'data\\db.sqlite3') -Force
+            Copy-Item -LiteralPath $PreviousDatabaseBackup -Destination (Join-Path (Join-Path $Data 'data') 'db.sqlite3') -Force
             Write-Host 'Previous SQLite database snapshot restored.' -ForegroundColor Yellow
         } catch {
             Write-Host ("Database rollback failed; preserve backup at " + $PreviousDatabaseBackup + ". " + $_.Exception.Message) -ForegroundColor Red
@@ -54,11 +54,13 @@ trap {
     if ($HadExistingService -and (Test-Path -LiteralPath $PreviousServiceConfig)) {
         try {
             Copy-Item -LiteralPath $PreviousServiceConfig -Destination (Join-Path $ServiceHome 'KramoService.xml') -Force
-            Push-Location $ServiceHome
-            try {
-                & $ServiceExe install
-                if ($LASTEXITCODE -ne 0) { throw "Previous service registration failed with exit code $LASTEXITCODE." }
-            } finally { Pop-Location }
+            if ($ServiceRegistrationAttempted) {
+                Push-Location $ServiceHome
+                try {
+                    & $ServiceExe install
+                    if ($LASTEXITCODE -ne 0) { throw "Previous service registration failed with exit code $LASTEXITCODE." }
+                } finally { Pop-Location }
+            }
             Start-Service -Name $ServiceName -ErrorAction Stop
             Write-Host 'Previous Kramo service configuration restored and service restarted.' -ForegroundColor Yellow
         } catch {
