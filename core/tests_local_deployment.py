@@ -1658,3 +1658,22 @@ class DesktopLanEndpointTests(SimpleTestCase):
         self.assertIn('uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort', desktop)
         self.assertIn('uri.Host.Equals("127.0.0.1"', desktop)
         self.assertIn('target.Host.Equals(AppUri.Host, StringComparison.OrdinalIgnoreCase)', desktop)
+
+
+class WindowsInstallerDiagnosticsTests(SimpleTestCase):
+    def test_install_script_does_not_require_interactive_raw_ui_and_always_logs_failures(self):
+        script = (ROOT / "deploy" / "windows" / "install.ps1").read_text(encoding="utf-8")
+        self.assertIn("try { $Host.UI.RawUI.WindowTitle", script)
+        self.assertIn("Transcript initialization failed", script)
+        self.assertIn("function Write-KramoInstallFailure", script)
+        self.assertIn("Write-KramoInstallFailure $FailureMessage", script)
+
+    def test_windows_ci_prints_install_logs_before_failing_first_install(self):
+        workflow = (ROOT / ".github" / "workflows" / "windows-package.yml").read_text(encoding="utf-8")
+        failure = workflow.index("if ($FirstInstall.ExitCode -ne 0)")
+        log_dump = workflow.index("Get-Content -LiteralPath $InstallLog -Tail 200", failure)
+        transcript_dump = workflow.index("Get-Content -LiteralPath $TranscriptLog -Tail 250", failure)
+        throw = workflow.index("throw \"First Kramo installation failed", failure)
+        self.assertLess(failure, log_dump)
+        self.assertLess(log_dump, transcript_dump)
+        self.assertLess(transcript_dump, throw)
