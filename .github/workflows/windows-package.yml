@@ -63,7 +63,15 @@ jobs:
           $PowerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
           $InstallArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/LOG=$InstallLog")
           $FirstInstall = Start-Process -FilePath $Installer -ArgumentList $InstallArgs -Wait -PassThru
-          if ($FirstInstall.ExitCode -ne 0) { throw "First Kramo installation failed with exit code $($FirstInstall.ExitCode). See $InstallLog." }
+          if ($FirstInstall.ExitCode -ne 0) {
+            Write-Host "First installer process exited with code $($FirstInstall.ExitCode). Inno Setup log:"
+            if (Test-Path -LiteralPath $InstallLog) { Get-Content -LiteralPath $InstallLog -Tail 200 | ForEach-Object { Write-Host $_ } }
+            $TranscriptLog = Join-Path $env:ProgramData 'Kramo\\logs\\install.log'
+            if (Test-Path -LiteralPath $TranscriptLog) { Write-Host 'Kramo installation transcript:'; Get-Content -LiteralPath $TranscriptLog -Tail 250 | ForEach-Object { Write-Host $_ } }
+            $ServiceLogDir = Join-Path $env:ProgramData 'Kramo\\logs'
+            if (Test-Path -LiteralPath $ServiceLogDir) { Get-ChildItem -LiteralPath $ServiceLogDir -Force | Select-Object Name,Length,LastWriteTime | Format-Table | Out-String | Write-Host }
+            throw "First Kramo installation failed with exit code $($FirstInstall.ExitCode). See diagnostics above."
+          }
           $InstalledService = Get-Service -Name 'KramoLocalCRM' -ErrorAction SilentlyContinue
           if (-not $InstalledService) {
             Write-Host 'KramoLocalCRM was not registered. Inno Setup log:'
