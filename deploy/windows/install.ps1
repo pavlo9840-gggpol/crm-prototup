@@ -21,8 +21,20 @@ $MigrationStarted = $false
 
 New-Item -ItemType Directory -Force -Path (Join-Path $Data 'logs') | Out-Null
 $InstallLog = Join-Path $Data 'logs\install.log'
-Start-Transcript -Path $InstallLog -Append | Out-Null
-$Host.UI.RawUI.WindowTitle = 'Kramo CRM — встановлення'
+try {
+    Start-Transcript -Path $InstallLog -Append -ErrorAction Stop | Out-Null
+} catch {
+    # Transcript support can be unavailable in a non-interactive installer host.
+    # Keep a durable log file anyway so the installer never fails before diagnostics start.
+    if (-not (Test-Path -LiteralPath $InstallLog)) {
+        New-Item -ItemType File -Path $InstallLog -Force | Out-Null
+    }
+    Add-Content -LiteralPath $InstallLog -Value ("[{0}] Transcript initialization failed: {1}" -f (Get-Date -Format o), $_.Exception.Message)
+}
+try { $Host.UI.RawUI.WindowTitle = 'Kramo CRM — встановлення' } catch { }
+function Write-KramoInstallFailure([string]$Message) {
+    try { Add-Content -LiteralPath $InstallLog -Value ("[{0}] INSTALL FAILURE: {1}" -f (Get-Date -Format o), $Message) } catch { }
+}
 Write-Host '============================================================'
 Write-Host 'KRAMO CRM | ІНСТАЛЯЦІЯ ТА ПЕРЕВІРКА СЛУЖБИ'
 Write-Host ("Журнал: " + $InstallLog)
@@ -30,7 +42,9 @@ Write-Host ("Каталог даних: " + $Data)
 Write-Host '============================================================'
 Write-Progress -Activity 'Встановлення Kramo CRM' -Status 'Підготовка та перевірка пакета' -PercentComplete 5
 trap {
-    Write-Host ("Kramo installation failed: " + $_.Exception.Message) -ForegroundColor Red
+    $FailureMessage = [string]$_.Exception.Message
+    Write-Host ("Kramo installation failed: " + $FailureMessage) -ForegroundColor Red
+    Write-KramoInstallFailure $FailureMessage
     # If an upgrade fails after replacing the service configuration, restore
     # the previous wrapper and SQLite snapshot before returning control.
     if ($ServiceRegistrationAttempted) {
