@@ -3,9 +3,16 @@ from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from core.models import Company, StaffMembership
+from core.tenancy import create_local_store
 
 
 class FirstRunSetupTests(TestCase):
+    def _create_existing_installation(self, username):
+        User = get_user_model()
+        owner = User.objects.create_superuser(username=username, password="Strong-Existing-Pass-123!")
+        store = create_local_store(owner, "Existing store", "general_retail")
+        return owner, store
+
     def test_shop_name_is_trimmed_and_blank_name_is_rejected(self):
         from core.setup_views import InstallationSetupForm
 
@@ -56,12 +63,7 @@ class FirstRunSetupTests(TestCase):
         self.assertTrue(membership.is_active)
 
     def test_setup_cannot_be_reused_after_installation(self):
-        User = get_user_model()
-        owner = User.objects.create_superuser(username="existing-owner", password="secret")
-        store = Company.objects.first()
-        store.owner = owner
-        store.save(update_fields=["owner"])
-        StaffMembership.objects.create(company=store, user=owner, role="owner")
+        owner, store = self._create_existing_installation("existing-owner")
         self.client.force_login(owner)
 
         response = self.client.get("/setup/")
@@ -70,15 +72,46 @@ class FirstRunSetupTests(TestCase):
 
     @override_settings(LICENSE_ENFORCEMENT_ENABLED=True, AUTOZAPAZ_LICENSE_PUBLIC_KEY="")
     def test_production_license_gate_redirects_unlicensed_store_to_activation(self):
-        User = get_user_model()
-        owner = User.objects.create_superuser(username="license-owner", password="secret")
-        store = Company.objects.first()
-        store.owner = owner
-        store.save(update_fields=["owner"])
-        StaffMembership.objects.create(company=store, user=owner, role="owner")
+        owner, store = self._create_existing_installation("license-owner")
         self.client.force_login(owner)
 
         response = self.client.get(reverse("dashboard"))
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, "/activate/")
         self.assertEqual(self.client.get("/activate/").status_code, 200)
+
+    def test_password_mismatch_does_not_create_an_account_or_store(self):
+        response = self.client.post("/setup/", {
+            "business_type": "general_retail",
+            "shop_name": "Магазин",
+            "username": "mismatch-owner",
+            "email": "",
+            "password": "V3ry-Strong-Setup-Pass!",
+            "password_confirm": "Different-Strong-Pass-123!",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(get_user_model().objects.filter(username="mismatch-owner").exists())
+        self.assertFalse(Company.objects.exists())
+        self.assertContains(response, "Паролі не збігаються")
+
+    def test_weak_password_does_not_create_an_account_or_store(self):
+        response = self.client.post("/setup/", {
+            "business_type": "general_retail",
+            "shop_name": "Магазин",
+            "username": "weak-owner",
+            "email": "",
+            "password": "123",
+            "password_confirm": "123",
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(get_user_model().objects.filter(username="weak-owner").exists())
+        self.assertFalse(Company.objects.exists())
+
+    def test_existing_non_staff_user_cannot_open_setup_wizard(self):
+        User = get_user_model()
+        user = User.objects.create_user(username="ordinary-user", password="Strong-User-Pass-123!")
+        self.client.force_login(user)
+
+        response = self.client.get("/setup/")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse("dashboard"))
