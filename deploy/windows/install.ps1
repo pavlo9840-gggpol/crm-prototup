@@ -13,12 +13,58 @@ $ServiceExe = Join-Path $ServiceHome 'KramoService.exe'
 $Python = Join-Path $Root 'runtime\python.exe'
 $App = Join-Path $Root 'app'
 $ServiceName = 'KramoLocalCRM'
+$HadExistingService = [bool](Get-Service -Name $ServiceName -ErrorAction SilentlyContinue)
+$PreviousServiceConfig = Join-Path $ServiceHome 'KramoService.xml.rollback'
+$PreviousDatabaseBackup = ''
+$ServiceRegistrationAttempted = $false
+$MigrationStarted = $false
 
 New-Item -ItemType Directory -Force -Path (Join-Path $Data 'logs') | Out-Null
 $InstallLog = Join-Path $Data 'logs\install.log'
 Start-Transcript -Path $InstallLog -Append | Out-Null
 trap {
     Write-Host ("Kramo installation failed: " + $_.Exception.Message) -ForegroundColor Red
+    # If an upgrade fails after replacing the service configuration, restore
+    # the previous wrapper and SQLite snapshot before returning control.
+    if ($ServiceRegistrationAttempted) {
+        try {
+            $FailedService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+            if ($FailedService -and $FailedService.Status -ne 'Stopped') {
+                Stop-Service -Name $ServiceName -Force -ErrorAction Stop
+                (Get-Service -Name $ServiceName -ErrorAction Stop).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(45))
+            }
+            if (Test-Path -LiteralPath $ServiceExe) {
+                Push-Location $ServiceHome
+                try {
+                    & $ServiceExe uninstall 2>&1 | ForEach-Object { Write-Host $_ }
+                } finally { Pop-Location }
+            }
+        } catch {
+            Write-Host ("Could not clean up failed service registration: " + $_.Exception.Message) -ForegroundColor Yellow
+        }
+    }
+    if ($MigrationStarted -and $PreviousDatabaseBackup -and (Test-Path -LiteralPath $PreviousDatabaseBackup)) {
+        try {
+            Copy-Item -LiteralPath $PreviousDatabaseBackup -Destination (Join-Path $Data 'data\\db.sqlite3') -Force
+            Write-Host 'Previous SQLite database snapshot restored.' -ForegroundColor Yellow
+        } catch {
+            Write-Host ("Database rollback failed; preserve backup at " + $PreviousDatabaseBackup + ". " + $_.Exception.Message) -ForegroundColor Red
+        }
+    }
+    if ($HadExistingService -and (Test-Path -LiteralPath $PreviousServiceConfig)) {
+        try {
+            Copy-Item -LiteralPath $PreviousServiceConfig -Destination (Join-Path $ServiceHome 'KramoService.xml') -Force
+            Push-Location $ServiceHome
+            try {
+                & $ServiceExe install
+                if ($LASTEXITCODE -ne 0) { throw "Previous service registration failed with exit code $LASTEXITCODE." }
+            } finally { Pop-Location }
+            Start-Service -Name $ServiceName -ErrorAction Stop
+            Write-Host 'Previous Kramo service configuration restored and service restarted.' -ForegroundColor Yellow
+        } catch {
+            Write-Host ("Service rollback failed. Previous config: " + $PreviousServiceConfig + ". " + $_.Exception.Message) -ForegroundColor Red
+        }
+    }
     try { Stop-Transcript | Out-Null } catch {}
     exit 1
 }
@@ -181,6 +227,14 @@ if ($DbEngine -in @('postgres', 'postgresql')) {
 $ServiceTemplate = Join-Path $Root 'KramoService.xml'
 if (-not (Test-Path $ServiceTemplate)) { throw 'WinSW service configuration is missing.' }
 New-Item -ItemType Directory -Force -Path $ServiceHome | Out-Null
+if ($HadExistingService) {
+    $ExistingServiceConfig = Join-Path $ServiceHome 'KramoService.xml'
+    if (-not (Test-Path -LiteralPath $ExistingServiceConfig)) {
+        throw 'Existing Kramo service has no saved XML configuration; refusing an unsafe in-place upgrade.'
+    }
+    Copy-Item -LiteralPath $ExistingServiceConfig -Destination $PreviousServiceConfig -Force
+    Write-Host 'Saved previous service configuration for rollback.'
+}
 Copy-Item -LiteralPath (Join-Path $Root 'KramoService.exe') -Destination $ServiceExe -Force
 $ServiceXml = Get-Content -Raw -Path $ServiceTemplate
 $Replacements = @{
@@ -244,6 +298,7 @@ if ($ExistingService) {
     }
     Push-Location $ServiceHome
     try {
+        $ServiceRegistrationAttempted = $true
         & $ServiceExe uninstall
         if ($LASTEXITCODE -ne 0) { throw "Could not remove previous service wrapper (exit $LASTEXITCODE)." }
     } finally { Pop-Location }
@@ -283,6 +338,7 @@ function Show-KramoServiceDiagnostics {
 
 Push-Location $ServiceHome
 try {
+    $ServiceRegistrationAttempted = $true
     & $ServiceExe install
     if ($LASTEXITCODE -ne 0) { throw "WinSW service registration failed with exit code $LASTEXITCODE." }
     $Registered = $false
@@ -296,6 +352,16 @@ try {
     }
 } finally { Pop-Location }
 
+if ($DbEngine -eq 'sqlite') {
+    $SqliteDatabase = Join-Path (Join-Path $Data 'data') 'db.sqlite3'
+    if (Test-Path -LiteralPath $SqliteDatabase) {
+        $BackupName = 'preinstall-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.db.sqlite3'
+        $PreviousDatabaseBackup = Join-Path (Join-Path $Data 'backups') $BackupName
+        Copy-Item -LiteralPath $SqliteDatabase -Destination $PreviousDatabaseBackup -Force
+        Write-Host "Created pre-migration SQLite backup: $PreviousDatabaseBackup"
+    }
+}
+$MigrationStarted = $true
 Push-Location $Root
 try {
     & $Python (Join-Path $App 'manage.py') migrate --noinput
@@ -321,5 +387,8 @@ if (-not $Ready) {
     Show-KramoServiceDiagnostics
     throw 'Kramo service did not pass the local HTTP health check. See %ProgramData%\Kramo\logs\install.log and service logs.'
 }
+if (Test-Path -LiteralPath $PreviousServiceConfig) {
+    Remove-Item -LiteralPath $PreviousServiceConfig -Force
+}
 Stop-Transcript | Out-Null
-Write-Host 'Kramo installed. Launch Kramo CRM from the Start menu or desktop shortcut.'
+Write-Host 'Kramo installed. Service health check passed; SQLite pre-migration backup retained in ProgramData\\Kramo\\backups.'
