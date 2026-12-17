@@ -22,6 +22,17 @@ $MigrationStarted = $false
 New-Item -ItemType Directory -Force -Path (Join-Path $Data 'logs') | Out-Null
 $InstallLog = Join-Path $Data 'logs\install.log'
 Start-Transcript -Path $InstallLog -Append | Out-Null
+# Preserve the previous service definition before any validation can abort an upgrade.
+if ($HadExistingService) {
+    $ExistingServiceConfig = Join-Path $ServiceHome 'KramoService.xml'
+    if (-not (Test-Path -LiteralPath $ExistingServiceConfig)) {
+        throw 'Existing Kramo service has no saved XML configuration; refusing an unsafe in-place upgrade.'
+    }
+    New-Item -ItemType Directory -Force -Path $ServiceHome | Out-Null
+    Copy-Item -LiteralPath $ExistingServiceConfig -Destination $PreviousServiceConfig -Force
+    Write-Host 'Saved previous service configuration for rollback.'
+}
+
 trap {
     Write-Host ("Kramo installation failed: " + $_.Exception.Message) -ForegroundColor Red
     # If an upgrade fails after replacing the service configuration, restore
@@ -229,14 +240,6 @@ if ($DbEngine -in @('postgres', 'postgresql')) {
 $ServiceTemplate = Join-Path $Root 'KramoService.xml'
 if (-not (Test-Path $ServiceTemplate)) { throw 'WinSW service configuration is missing.' }
 New-Item -ItemType Directory -Force -Path $ServiceHome | Out-Null
-if ($HadExistingService) {
-    $ExistingServiceConfig = Join-Path $ServiceHome 'KramoService.xml'
-    if (-not (Test-Path -LiteralPath $ExistingServiceConfig)) {
-        throw 'Existing Kramo service has no saved XML configuration; refusing an unsafe in-place upgrade.'
-    }
-    Copy-Item -LiteralPath $ExistingServiceConfig -Destination $PreviousServiceConfig -Force
-    Write-Host 'Saved previous service configuration for rollback.'
-}
 Copy-Item -LiteralPath (Join-Path $Root 'KramoService.exe') -Destination $ServiceExe -Force
 $ServiceXml = Get-Content -Raw -Path $ServiceTemplate
 $Replacements = @{
