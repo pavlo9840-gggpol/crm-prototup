@@ -22,6 +22,13 @@ $MigrationStarted = $false
 New-Item -ItemType Directory -Force -Path (Join-Path $Data 'logs') | Out-Null
 $InstallLog = Join-Path $Data 'logs\install.log'
 Start-Transcript -Path $InstallLog -Append | Out-Null
+$Host.UI.RawUI.WindowTitle = 'Kramo CRM — встановлення'
+Write-Host '============================================================'
+Write-Host 'KRAMO CRM | ІНСТАЛЯЦІЯ ТА ПЕРЕВІРКА СЛУЖБИ'
+Write-Host ("Журнал: " + $InstallLog)
+Write-Host ("Каталог даних: " + $Data)
+Write-Host '============================================================'
+Write-Progress -Activity 'Встановлення Kramo CRM' -Status 'Підготовка та перевірка пакета' -PercentComplete 5
 trap {
     Write-Host ("Kramo installation failed: " + $_.Exception.Message) -ForegroundColor Red
     # If an upgrade fails after replacing the service configuration, restore
@@ -82,6 +89,7 @@ if ($HadExistingService) {
     Write-Host 'Saved previous service configuration for rollback.'
 }
 
+Write-Host '[1/6] Перевірка прав адміністратора та цілісності пакета...'
 $IsAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $IsAdmin) { throw 'Run the installer as Administrator.' }
 if (-not (Test-Path $Python) -or -not (Test-Path (Join-Path $Root 'KramoService.exe')) -or -not (Test-Path (Join-Path $App 'manage.py'))) {
@@ -99,6 +107,8 @@ if (-not (Test-Path -LiteralPath $UpdateConfig)) {
     }
 }
 
+Write-Progress -Activity 'Встановлення Kramo CRM' -Status 'Перевірка ліцензійної конфігурації' -PercentComplete 20
+Write-Host '[2/6] Перевірка підпису видавця та конфігурації ліцензії...'
 if (-not (Test-Path -LiteralPath $LicenseConfig)) { throw 'Publisher license public-key configuration is missing.' }
 $LicenseSettings = Get-Content -Raw -LiteralPath $LicenseConfig | ConvertFrom-Json
 $LicensePublicKey = [string]$LicenseSettings.public_key
@@ -237,6 +247,8 @@ if ($DbEngine -in @('postgres', 'postgresql')) {
     }
 }
 
+Write-Progress -Activity 'Встановлення Kramo CRM' -Status 'Підготовка Windows-служби та захисту даних' -PercentComplete 40
+Write-Host '[3/6] Підготовка служби Windows, параметрів мережі та прав доступу...'
 $ServiceTemplate = Join-Path $Root 'KramoService.xml'
 if (-not (Test-Path $ServiceTemplate)) { throw 'WinSW service configuration is missing.' }
 New-Item -ItemType Directory -Force -Path $ServiceHome | Out-Null
@@ -309,6 +321,8 @@ if ($ExistingService) {
     } finally { Pop-Location }
 }
 
+Write-Progress -Activity 'Встановлення Kramo CRM' -Status 'Реєстрація локальної служби' -PercentComplete 60
+Write-Host '[4/6] Реєстрація локальної служби KramoLocalCRM...'
 $env:DJANGO_SECRET_KEY = $Secret
 $env:DJANGO_DEBUG = '0'
 $env:DJANGO_ALLOWED_HOSTS = $AllowedHosts
@@ -357,6 +371,8 @@ try {
     }
 } finally { Pop-Location }
 
+Write-Progress -Activity 'Встановлення Kramo CRM' -Status 'Резервна копія та оновлення структури бази' -PercentComplete 75
+Write-Host '[5/6] Резервне копіювання та міграція бази даних...'
 if ($DbEngine -eq 'sqlite') {
     $SqliteDatabase = Join-Path (Join-Path $Data 'data') 'db.sqlite3'
     if (Test-Path -LiteralPath $SqliteDatabase) {
@@ -381,6 +397,8 @@ try {
     throw
 }
 
+Write-Progress -Activity 'Встановлення Kramo CRM' -Status 'Запуск служби та перевірка доступності' -PercentComplete 90
+Write-Host '[6/6] Запуск служби та перевірка локального HTTP health-check...'
 $Ready = $false
 for ($i = 0; $i -lt 30; $i++) {
     try {
@@ -395,5 +413,6 @@ if (-not $Ready) {
 if (Test-Path -LiteralPath $PreviousServiceConfig) {
     Remove-Item -LiteralPath $PreviousServiceConfig -Force
 }
+Write-Progress -Activity 'Встановлення Kramo CRM' -Completed
 Stop-Transcript | Out-Null
 Write-Host 'Kramo installed. Service health check passed; SQLite pre-migration backup retained in ProgramData\\Kramo\\backups.'
