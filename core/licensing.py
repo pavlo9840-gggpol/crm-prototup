@@ -6,7 +6,7 @@ Only the public verification key is shipped with the application.
 import base64
 import json
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -110,7 +110,7 @@ def verify_license_token(token, *, now=None, expected_installation_id=None, acti
         trial_days = claims.get("trial_days")
         if type(trial_days) is not int or trial_days != 20:
             raise LicenseError("Некоректна тривалість бета-доступу.")
-        expires_at = activation_started_at + __import__("datetime").timedelta(days=trial_days) if activation_started_at else None
+        expires_at = activation_started_at + timedelta(days=trial_days) if activation_started_at else None
         if expires_at and current >= expires_at:
             raise LicenseError("Строк бета-тестування Kramo завершився.")
     else:
