@@ -1677,3 +1677,11 @@ class WindowsInstallerDiagnosticsTests(SimpleTestCase):
         self.assertLess(failure, log_dump)
         self.assertLess(log_dump, transcript_dump)
         self.assertLess(transcript_dump, throw)
+
+
+class WindowsInstallerTranscriptPathTests(SimpleTestCase):
+    def test_ci_uses_normalized_programdata_transcript_paths(self):
+        workflow = (ROOT / ".github" / "workflows" / "windows-package.yml").read_text(encoding="utf-8")
+        self.assertIn("Join-Path (Join-Path $env:ProgramData 'Kramo') 'logs\\install.log'", workflow)
+        self.assertIn("Join-Path (Join-Path $env:ProgramData 'Kramo') 'logs'", workflow)
+        self.assertNotIn("'Kramo\\\\logs\\\\install.log'", workflow)
