@@ -1297,6 +1297,10 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         self.assertIn('<env name="AUTOZAPAZ_LICENSE_PUBLIC_KEY" value="__LICENSE_PUBLIC_KEY__"/>', service)
 
         self.assertIn("Kramo service did not pass the local HTTP health check", installer)
+        self.assertIn("Saved previous service configuration for rollback", installer)
+        self.assertIn("Previous SQLite database snapshot restored", installer)
+        self.assertIn("preinstall-", installer)
+        self.assertIn("$ServiceRegistrationAttempted", installer)
         self.assertIn("Start-Service -Name $ServiceName -ErrorAction Stop", installer)
         desktop_project = deploy / "desktop" / "Kramo.Desktop.csproj"
         desktop_program = deploy / "desktop" / "Program.cs"
