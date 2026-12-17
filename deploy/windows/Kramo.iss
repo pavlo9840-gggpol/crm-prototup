@@ -18,6 +18,10 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 Uninstallable=yes
+ShowLanguageDialog=no
+DisableWelcomePage=no
+DisableReadyPage=no
+DisableFinishedPage=no
 [Dirs]
 Name: "{commonappdata}\Kramo"; Permissions: system-full admins-full
 Name: "{commonappdata}\Kramo\data"; Permissions: system-full admins-full
@@ -31,12 +35,28 @@ Name: "{autodesktop}\Kramo CRM"; Filename: "{app}\desktop\Kramo.Desktop.exe"; Ta
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
 [Run]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\install.ps1"""; Flags: waituntilterminated; StatusMsg: "Installing Kramo local service..."
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\install.ps1"""; Flags: waituntilterminated; StatusMsg: "Крок 1/4: перевірка ліцензії та конфігурації..."
+Filename: "{app}\desktop\Kramo.Desktop.exe"; Description: "Запустити Kramo CRM"; Flags: postinstall nowait skipifsilent; StatusMsg: "Запуск Kramo CRM..."
 [Code]
 var
+ InfoPage: TOutputMsgWizardPage;
  ServiceMayNeedRestart: Boolean;
  InstallFilesStarted: Boolean;
  SetupCompleted: Boolean;
+
+procedure InitializeWizard();
+begin
+ InfoPage := CreateOutputMsgPage(wpWelcome,
+  'Важлива інформація перед встановленням',
+  'Що зробить інсталятор Kramo CRM:',
+  '• Встановить локальну службу Kramo та вбудоване середовище Python.' + #13#10 +
+  '• Перевірить ліцензійний ключ, зареєструє службу Windows і виконає міграції бази.' + #13#10 +
+  '• Перевірить готовність програми за локальним HTTP health-check.' + #13#10 + #13#10 +
+  'Дані магазину та резервні копії зберігаються окремо в %ProgramData%\Kramo.' + #13#10 +
+  'Повторне встановлення не повинно видаляти дані. Для встановлення потрібні права адміністратора.' + #13#10 + #13#10 +
+  'Якщо перевірка завершиться помилкою, відкрийте журнал:' + #13#10 +
+  '%ProgramData%\Kramo\logs\install.log');
+end;
 
 function InitializeSetup(): Boolean;
 begin
