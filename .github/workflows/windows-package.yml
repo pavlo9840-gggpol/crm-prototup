@@ -100,8 +100,9 @@ jobs:
           $InjectedScript = $OriginalScript.Replace($Anchor, "throw 'CI injected failure after service registration.';" + [Environment]::NewLine + $Anchor)
           [System.IO.File]::WriteAllText($InstallScript, $InjectedScript, [System.Text.UTF8Encoding]::new($false))
           try {
-            $Failure = Start-Process -FilePath $PowerShell -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $InstallScript) -Wait -PassThru
-            if ($Failure.ExitCode -eq 0) { throw 'Injected installer failure unexpectedly returned success.' }
+            & $PowerShell -NoProfile -ExecutionPolicy Bypass -File $InstallScript
+            $FailureExitCode = $LASTEXITCODE
+            if ($FailureExitCode -eq 0) { throw 'Injected installer failure unexpectedly returned success.' }
           } finally {
             [System.IO.File]::WriteAllText($InstallScript, $OriginalScript, [System.Text.UTF8Encoding]::new($false))
           }
