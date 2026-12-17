@@ -45,10 +45,13 @@ def activate_license(request):
         else:
             # The model's auto_now_add timestamp is the durable first-use marker.
             # Re-submitting the same beta token cannot extend that timestamp.
-            activated_at = current.activated_at if current and claims.get("trial_days") else timezone.now() if claims["trial_days"] else None
+            trial_days = claims.get("trial_days")
+            activated_at = (
+                current.activated_at if current else timezone.now()
+            ) if trial_days else None
             expires_at = (
-                activated_at + timedelta(days=claims["trial_days"])
-                if claims["trial_days"] else claims["expires_at"]
+                activated_at + timedelta(days=trial_days)
+                if trial_days else claims["expires_at"]
             )
             LicenseActivation.objects.update_or_create(
                 pk=1,
@@ -66,7 +69,7 @@ def activate_license(request):
             messages.success(
                 request,
                 "Бета-ліцензію Kramo активовано на 20 днів від першого запуску."
-                if claims["trial_days"] else "Ліцензію Kramo успішно активовано.",
+                if trial_days else "Ліцензію Kramo успішно активовано.",
             )
             return redirect("dashboard")
 
