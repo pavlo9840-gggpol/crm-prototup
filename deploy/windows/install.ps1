@@ -202,7 +202,7 @@ $Replacements = @{
 foreach ($Token in $Replacements.Keys) {
     $ServiceXml = $ServiceXml.Replace($Token, (ConvertTo-KramoXmlAttribute $Replacements[$Token]))
 }
-if ($ServiceXml.Contains('\\n')) { throw 'WinSW service XML contains an invalid literal newline escape.' }
+if ($ServiceXml.Contains(([string][char]92 + 'n'))) { throw 'WinSW service XML contains an invalid literal newline escape.' }
 if ([regex]::IsMatch($ServiceXml, '__[A-Z0-9_]+__')) { throw 'WinSW service XML contains an unresolved configuration placeholder.' }
 [xml]$ParsedServiceXml = $ServiceXml
 if ($ParsedServiceXml.service.id -ne $ServiceName) { throw 'WinSW service XML has an unexpected service id.' }
