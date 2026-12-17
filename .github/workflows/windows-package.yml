@@ -37,10 +37,12 @@ jobs:
               throw "PowerShell syntax validation failed for $File"
             }
           }
-      - name: Stage bundled runtime (CI-only license key)
+      - name: Create ephemeral CI-only 20-day beta license
+        run: |
+          python -m pip install --disable-pip-version-check cryptography
+          python scripts/generate_ci_beta_license.py
+      - name: Stage bundled runtime (CI-only beta credentials)
         shell: pwsh
-        env:
-          KRAMO_LICENSE_PUBLIC_KEY: iHmMn5GLrG5z-tD8yvHOmekuIXZ8-GCjHULK6ZvU-Oo
         run: ./deploy/windows/build.ps1 -AppVersion '0.1.6'
       - name: Compile installer
         shell: pwsh
