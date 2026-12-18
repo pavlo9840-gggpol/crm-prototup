@@ -19,21 +19,31 @@ $PreviousDatabaseBackup = ''
 $ServiceRegistrationAttempted = $false
 $MigrationStarted = $false
 
-New-Item -ItemType Directory -Force -Path (Join-Path $Data 'logs') | Out-Null
 $InstallLog = Join-Path $Data 'logs\install.log'
+$BootstrapLog = Join-Path $env:TEMP 'Kramo-install-bootstrap.log'
 try {
-    Start-Transcript -Path $InstallLog -Append -ErrorAction Stop | Out-Null
-} catch {
-    # Transcript support can be unavailable in a non-interactive installer host.
-    # Keep a durable log file anyway so the installer never fails before diagnostics start.
-    if (-not (Test-Path -LiteralPath $InstallLog)) {
-        New-Item -ItemType File -Path $InstallLog -Force | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $Data 'logs') | Out-Null
+    try {
+        Start-Transcript -Path $InstallLog -Append -ErrorAction Stop | Out-Null
+    } catch {
+        if (-not (Test-Path -LiteralPath $InstallLog)) {
+            New-Item -ItemType File -Path $InstallLog -Force | Out-Null
+        }
+        Add-Content -LiteralPath $InstallLog -Value ("[{0}] Transcript initialization failed: {1}" -f (Get-Date -Format o), $_.Exception.Message)
     }
-    Add-Content -LiteralPath $InstallLog -Value ("[{0}] Transcript initialization failed: {1}" -f (Get-Date -Format o), $_.Exception.Message)
+} catch {
+    # Do not let an unavailable ProgramData log directory hide the real installer error.
+    $InstallLog = $BootstrapLog
+    Add-Content -LiteralPath $InstallLog -Value ("[{0}] Could not initialize ProgramData log directory: {1}" -f (Get-Date -Format o), $_.Exception.Message)
 }
+
 try { $Host.UI.RawUI.WindowTitle = 'Kramo CRM — встановлення' } catch { }
 function Write-KramoInstallFailure([string]$Message) {
-    try { Add-Content -LiteralPath $InstallLog -Value ("[{0}] INSTALL FAILURE: {1}" -f (Get-Date -Format o), $Message) } catch { }
+    $Entry = "[{0}] INSTALL FAILURE: {1}" -f (Get-Date -Format o), $Message
+    try { Add-Content -LiteralPath $InstallLog -Value $Entry } catch { }
+    if ($InstallLog -ne $BootstrapLog) {
+        try { Add-Content -LiteralPath $BootstrapLog -Value $Entry } catch { }
+    }
 }
 Write-Host '============================================================'
 Write-Host 'KRAMO CRM | ІНСТАЛЯЦІЯ ТА ПЕРЕВІРКА СЛУЖБИ'
