@@ -42,9 +42,16 @@ Write-Host ("Каталог даних: " + $Data)
 Write-Host '============================================================'
 Write-Progress -Activity 'Встановлення Kramo CRM' -Status 'Підготовка та перевірка пакета' -PercentComplete 5
 trap {
-    $FailureMessage = [string]$_.Exception.Message
+    $FailureRecord = $_
+    $FailureMessage = [string]$FailureRecord.Exception.Message
+    $FailureLocation = if ($FailureRecord.InvocationInfo) {
+        "{0}:{1} ({2})" -f $FailureRecord.InvocationInfo.ScriptName, $FailureRecord.InvocationInfo.ScriptLineNumber, $FailureRecord.InvocationInfo.Line.Trim()
+    } else { 'Unknown PowerShell location' }
+    $FailureStack = [string]$FailureRecord.ScriptStackTrace
     Write-Host ("Kramo installation failed: " + $FailureMessage) -ForegroundColor Red
-    Write-KramoInstallFailure $FailureMessage
+    Write-Host ("Failure location: " + $FailureLocation) -ForegroundColor Red
+    if ($FailureStack) { Write-Host ("PowerShell stack: " + $FailureStack) -ForegroundColor Red }
+    Write-KramoInstallFailure ($FailureMessage + " | Location: " + $FailureLocation + " | Stack: " + $FailureStack)
     # If an upgrade fails after replacing the service configuration, restore
     # the previous wrapper and SQLite snapshot before returning control.
     if ($ServiceRegistrationAttempted) {
