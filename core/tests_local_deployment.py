@@ -1666,7 +1666,7 @@ class WindowsInstallerDiagnosticsTests(SimpleTestCase):
         self.assertIn("try { $Host.UI.RawUI.WindowTitle", script)
         self.assertIn("Transcript initialization failed", script)
         self.assertIn("function Write-KramoInstallFailure", script)
-        self.assertIn("Write-KramoInstallFailure $FailureMessage", script)
+        self.assertIn("Write-KramoInstallFailure ($FailureMessage + \" | Location: \" + $FailureLocation + \" | Stack: \" + $FailureStack)", script)
 
     def test_windows_ci_prints_install_logs_before_failing_first_install(self):
         workflow = (ROOT / ".github" / "workflows" / "windows-package.yml").read_text(encoding="utf-8")
