@@ -70,6 +70,8 @@ jobs:
             if (Test-Path -LiteralPath $TranscriptLog) { Write-Host 'Kramo installation transcript:'; Get-Content -LiteralPath $TranscriptLog -Tail 250 | ForEach-Object { Write-Host $_ } }
             $ServiceLogDir = Join-Path (Join-Path $env:ProgramData 'Kramo') 'logs'
             if (Test-Path -LiteralPath $ServiceLogDir) { Get-ChildItem -LiteralPath $ServiceLogDir -Force | Select-Object Name,Length,LastWriteTime | Format-Table | Out-String | Write-Host }
+            $BootstrapLog = Join-Path $env:TEMP 'Kramo-install-bootstrap.log'
+            if (Test-Path -LiteralPath $BootstrapLog) { Write-Host 'Kramo bootstrap fallback log:'; Get-Content -LiteralPath $BootstrapLog -Tail 200 | ForEach-Object { Write-Host $_ } }
             throw "First Kramo installation failed with exit code $($FirstInstall.ExitCode). See diagnostics above."
           }
           $InstalledService = Get-Service -Name 'KramoLocalCRM' -ErrorAction SilentlyContinue
@@ -84,6 +86,10 @@ jobs:
             $ProgramRoot = Join-Path $env:ProgramFiles 'Kramo'
             Write-Host "Program root exists: $(Test-Path -LiteralPath $ProgramRoot)"
             if (Test-Path -LiteralPath $ProgramRoot) { Get-ChildItem -LiteralPath $ProgramRoot -Force | Select-Object Name,Length | Format-Table | Out-String | Write-Host }
+            $BootstrapLog = Join-Path $env:TEMP 'Kramo-install-bootstrap.log'
+            if (Test-Path -LiteralPath $BootstrapLog) { Write-Host 'Kramo bootstrap fallback log:'; Get-Content -LiteralPath $BootstrapLog -Tail 200 | ForEach-Object { Write-Host $_ } }
+            $ServiceHome = Join-Path $env:ProgramData 'Kramo\service'
+            if (Test-Path -LiteralPath $ServiceHome) { Get-ChildItem -LiteralPath $ServiceHome -Force | Select-Object Name,Length,LastWriteTime | Format-Table | Out-String | Write-Host }
             throw 'Inno Setup returned success but KramoLocalCRM was not registered.'
           }
 
