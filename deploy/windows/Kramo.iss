@@ -110,8 +110,10 @@ begin
   WizardForm.StatusLabel.Caption := 'Kramo: перевірка конфігурації, реєстрація служби, міграція бази та перевірка готовності...';
   WizardForm.Update;
   PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
-  Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "& ''{app}\\install.ps1'' *>&1 | Tee-Object -FilePath ''{commonappdata}\\Kramo\\logs\\install-console.log'' -Append; exit $LASTEXITCODE"';
-  Parameters := ExpandConstant(Parameters);
+  { Invoke the installer script directly. The previous -Command/Tee pipeline
+    could return success without launching install.ps1, leaving no transcript
+    and no registered service. PowerShell's own transcript is the durable log. }
+  Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\\install.ps1') + '"';
   if not Exec(PowerShell, Parameters, ExpandConstant('{app}'), SW_SHOW, ewWaitUntilTerminated, ResultCode) then
    RaiseException('Не вдалося запустити сценарій встановлення Kramo. Перевірте права адміністратора та повторіть спробу.');
   if ResultCode <> 0 then
