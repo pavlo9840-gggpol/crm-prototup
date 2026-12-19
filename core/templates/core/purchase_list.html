@@ -1,7 +1,31 @@
-{% extends "core/base.html" %}{% block content %}<h2>Накладні надходження</h2>
-<form class="filter">З <input type="date" name="from" value="{{ request.GET.from }}"> до <input type="date" name="to" value="{{ request.GET.to }}">
-<select name="supplier"><option value="">Усі постачальники</option>{% for s in suppliers %}<option value="{{ s.pk }}">{{ s }}</option>{% endfor %}</select>
-<button class="btn">Фільтр</button> <a class="btn green" href="{% url 'purchase_new' %}">+ Нова накладна</a></form>
+{% extends "core/base.html" %}
+{% block title %}Накладні надходження · Kramo{% endblock %}
+{% block content %}
+<header class="page-intro">
+  <div><h2>Накладні надходження</h2><p>Закупівлі, постачальники та оприбуткування товарів</p></div>
+</header>
+<form class="filter" method="get">
+  <label>З дати<input type="date" name="from" value="{{ request.GET.from }}"></label>
+  <label>По дату<input type="date" name="to" value="{{ request.GET.to }}"></label>
+  <label>Постачальник<select name="supplier"><option value="">Усі постачальники</option>{% for s in suppliers %}<option value="{{ s.pk }}"{% if selected_supplier == s.pk|stringformat:"s" %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+  <label style="flex:1;min-width:190px">Пошук<input type="search" name="q" value="{{ q }}" placeholder="№ накладної або постачальник" aria-label="Пошук накладної або постачальника"></label>
+  <button class="btn">Фільтрувати</button>
+  <a class="btn gray" href="{% url 'purchase_order_list' %}">Замовлення постачальникам</a>
+  <a class="btn gray" href="{% url 'purchase_recommendations' %}">Рекомендації закупівлі</a>
+  <a class="btn green" href="{% url 'purchase_new' %}">＋ Нова накладна</a>
+</form>
+<p class="muted">Знайдено накладних: <strong>{{ summary_count }}</strong> · Сума за фільтром: <strong>{{ summary_total|floatformat:2 }} ₴</strong>{% if summary_count > 300 %} · У таблиці показано перші 300{% endif %}</p>
 {% include "core/_gpbar.html" %}
-<table><tr><th><input type="checkbox" id="selall"><th>№<th>Дата<th>Постачальник<th class="n">Сума<th>Статус</tr>
-{% for p in purchases %}<tr><td><input type="checkbox" name="ids" value="{{ p.pk }}" form="gp"><td><a href="{% url 'purchase_detail' p.pk %}">{{ p.number }}</a><td>{{ p.created_at|date:"d.m.Y H:i" }}<td>{{ p.supplier }}<td class="n">{{ p.total }} ₴<td>{{ p.status }}</tr>{% endfor %}</table>{% endblock %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th><input type="checkbox" id="selall" aria-label="Вибрати всі накладні"></th><th>№</th><th>Дата</th><th>Постачальник</th><th class="n">Сума</th><th>Статус</th></tr></thead>
+  <tbody>
+  {% for p in purchases %}
+    <tr><td><input type="checkbox" name="ids" value="{{ p.pk }}" form="gp" aria-label="Вибрати накладну {{ p.number }}"></td><td><a href="{% url 'purchase_detail' p.pk %}">{{ p.number }}</a></td><td>{{ p.created_at|date:"d.m.Y H:i" }}</td><td>{{ p.supplier }}</td><td class="n">{{ p.total }} ₴</td><td>{{ p.status }}</td></tr>
+  {% empty %}
+    <tr><td colspan="6" style="padding:28px;text-align:center"><strong>Накладних за вибраними умовами не знайдено</strong><div class="muted">Змініть фільтри або створіть нову накладну.</div></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

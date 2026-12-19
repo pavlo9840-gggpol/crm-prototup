@@ -1,0 +1,190 @@
+name: Windows package
+on:
+  push:
+    branches:
+      - feature/unified-autozapaz-workflows
+  workflow_dispatch:
+concurrency:
+  group: windows-package-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Install Inno Setup
+        run: choco install innosetup --yes --no-progress
+      - name: Parse Windows deployment PowerShell syntax
+        shell: pwsh
+        run: |
+          foreach ($File in @('./deploy/windows/build.ps1', './deploy/windows/install.ps1', './deploy/windows/update.ps1', './deploy/windows/uninstall.ps1', './deploy/windows/configure-lan-firewall.ps1')) {
+            $Tokens = $null
+            $Errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $File), [ref]$Tokens, [ref]$Errors) | Out-Null
+            if ($Errors.Count -gt 0) {
+              Write-Host "PowerShell parse errors in $File"
+              foreach ($ParseError in $Errors) {
+                Write-Host ("Line {0}, column {1}: {2}" -f $ParseError.Extent.StartLineNumber, $ParseError.Extent.StartColumnNumber, $ParseError.Message)
+              }
+              throw "PowerShell syntax validation failed for $File"
+            }
+          }
+          [xml]$ServiceTemplate = Get-Content -Raw './deploy/windows/service.xml'
+          if ($ServiceTemplate.service.id -ne 'KramoLocalCRM') { throw 'WinSW service XML id is invalid.' }
+          if ((Get-Content -Raw './deploy/windows/service.xml').Contains(([string][char]92 + 'n'))) { throw 'WinSW service XML contains a literal newline escape.' }
+      - name: Create ephemeral CI-only 20-day beta license
+        run: |
+          python -m pip install --disable-pip-version-check cryptography
+          python scripts/generate_ci_beta_license.py
+      - name: Stage bundled runtime (CI-only beta credentials)
+        shell: pwsh
+        run: ./deploy/windows/build.ps1 -AppVersion '0.1.6'
+      - name: Compile installer
+        shell: pwsh
+        run: |
+          $Compiler = Join-Path "${env:ProgramFiles(x86)}" "Inno Setup 6\ISCC.exe"
+          & $Compiler ./deploy/windows/Kramo.iss
+          if ($LASTEXITCODE -ne 0) { throw 'Inno Setup compilation failed.' }
+      - name: Install, reinstall, and verify Windows service rollback
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $Installer = (Get-ChildItem './deploy/windows/build/installer/Kramo-Setup-*.exe' | Select-Object -First 1).FullName
+          if (-not $Installer) { throw 'Compiled Kramo installer was not found.' }
+          $InstallLog = Join-Path $env:TEMP 'Kramo-CI-first-install.log'
+          $PowerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          $InstallArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/LOG=$InstallLog")
+          $FirstInstall = Start-Process -FilePath $Installer -ArgumentList $InstallArgs -Wait -PassThru
+          if ($FirstInstall.ExitCode -ne 0) {
+            Write-Host "First installer process exited with code $($FirstInstall.ExitCode). Inno Setup log:"
+            if (Test-Path -LiteralPath $InstallLog) { Get-Content -LiteralPath $InstallLog -Tail 200 | ForEach-Object { Write-Host $_ } }
+            $TranscriptLog = Join-Path (Join-Path $env:ProgramData 'Kramo') 'logs\install.log'
+            if (Test-Path -LiteralPath $TranscriptLog) { Write-Host 'Kramo installation transcript:'; Get-Content -LiteralPath $TranscriptLog -Tail 250 | ForEach-Object { Write-Host $_ } }
+            $ServiceLogDir = Join-Path (Join-Path $env:ProgramData 'Kramo') 'logs'
+            if (Test-Path -LiteralPath $ServiceLogDir) { Get-ChildItem -LiteralPath $ServiceLogDir -Force | Select-Object Name,Length,LastWriteTime | Format-Table | Out-String | Write-Host }
+            $BootstrapLog = Join-Path $env:TEMP 'Kramo-install-bootstrap.log'
+            if (Test-Path -LiteralPath $BootstrapLog) { Write-Host 'Kramo bootstrap fallback log:'; Get-Content -LiteralPath $BootstrapLog -Tail 200 | ForEach-Object { Write-Host $_ } }
+            throw "First Kramo installation failed with exit code $($FirstInstall.ExitCode). See diagnostics above."
+          }
+          $InstalledService = Get-Service -Name 'KramoLocalCRM' -ErrorAction SilentlyContinue
+          if (-not $InstalledService) {
+            Write-Host 'KramoLocalCRM was not registered. Inno Setup log:'
+            if (Test-Path -LiteralPath $InstallLog) { Get-Content -LiteralPath $InstallLog -Tail 160 | ForEach-Object { Write-Host $_ } }
+            $TranscriptLog = Join-Path $env:ProgramData 'Kramo\logs\install.log'
+            if (Test-Path -LiteralPath $TranscriptLog) {
+              Write-Host 'Kramo PowerShell installation transcript:'
+              Get-Content -LiteralPath $TranscriptLog -Tail 200 | ForEach-Object { Write-Host $_ }
+            }
+            $ProgramRoot = Join-Path $env:ProgramFiles 'Kramo'
+            Write-Host "Program root exists: $(Test-Path -LiteralPath $ProgramRoot)"
+            if (Test-Path -LiteralPath $ProgramRoot) { Get-ChildItem -LiteralPath $ProgramRoot -Force | Select-Object Name,Length | Format-Table | Out-String | Write-Host }
+            $BootstrapLog = Join-Path $env:TEMP 'Kramo-install-bootstrap.log'
+            if (Test-Path -LiteralPath $BootstrapLog) { Write-Host 'Kramo bootstrap fallback log:'; Get-Content -LiteralPath $BootstrapLog -Tail 200 | ForEach-Object { Write-Host $_ } }
+            $ServiceHome = Join-Path $env:ProgramData 'Kramo\service'
+            if (Test-Path -LiteralPath $ServiceHome) { Get-ChildItem -LiteralPath $ServiceHome -Force | Select-Object Name,Length,LastWriteTime | Format-Table | Out-String | Write-Host }
+            throw 'Inno Setup returned success but KramoLocalCRM was not registered.'
+          }
+
+          function Assert-KramoHealthy {
+            $Service = Get-Service -Name 'KramoLocalCRM' -ErrorAction Stop
+            if ($Service.Status -ne 'Running') { throw "KramoLocalCRM is not running (status: $($Service.Status))." }
+            $Healthy = $false
+            for ($Attempt = 0; $Attempt -lt 30; $Attempt++) {
+              try {
+                $Response = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/login/' -TimeoutSec 3
+                if ($Response.StatusCode -ge 200 -and $Response.StatusCode -lt 500) { $Healthy = $true; break }
+              } catch { Start-Sleep -Seconds 2 }
+            }
+            if (-not $Healthy) { throw 'KramoLocalCRM did not pass the HTTP health check.' }
+          }
+
+          Assert-KramoHealthy
+
+          # Exercise the real first-run wizard and confirm the packaged
+          # 20-day beta token is discovered from the installer's root folder.
+          $EnvFile = Join-Path $env:ProgramData 'Kramo\kramo.env'
+          Get-Content -LiteralPath $EnvFile | ForEach-Object {
+            $Pair = $_ -split '=', 2
+            if ($Pair.Count -eq 2) { [Environment]::SetEnvironmentVariable($Pair[0], $Pair[1], 'Process') }
+          }
+          $AppDirectory = Join-Path $env:ProgramFiles 'Kramo\app'
+          $PythonExe = Join-Path $env:ProgramFiles 'Kramo\runtime\python.exe'
+          $ManagePy = Join-Path $AppDirectory 'manage.py'
+          $Smoke = @"
+          from datetime import timedelta
+          from django.conf import settings
+          from django.test import Client
+          from core.models import LicenseActivation
+          from core.licensing import get_active_license
+
+          assert settings.KRAMO_BETA_LICENSE_TOKEN.startswith("AZ1."), "packaged beta token was not loaded"
+          client = Client(HTTP_HOST="127.0.0.1")
+          response = client.post("/setup/", {
+              "business_type": "general_retail",
+              "shop_name": "Kramo CI Beta Store",
+              "username": "ci-beta-owner",
+              "email": "ci@example.test",
+              "password": "CI-Owner-Strong-Password-2026!",
+              "password_confirm": "CI-Owner-Strong-Password-2026!",
+          })
+          assert response.status_code == 302, f"first-run setup failed: {response.status_code}"
+          response = client.get("/activate/")
+          assert response.status_code == 302, f"automatic beta activation failed: {response.status_code}"
+          activation = LicenseActivation.objects.get(pk=1)
+          assert activation.expires_at - activation.activated_at == timedelta(days=20), "beta license is not exactly 20 days"
+          assert get_active_license() is not None, "activated beta license is not accepted by runtime verifier"
+          print("First-run setup and embedded 20-day beta activation passed.")
+          "@
+          Push-Location $AppDirectory
+          try {
+            & $PythonExe $ManagePy shell -c $Smoke
+            $SmokeExitCode = $LASTEXITCODE
+          } finally { Pop-Location }
+          if ($SmokeExitCode -ne 0) { throw 'First-run setup or embedded beta activation smoke test failed.' }
+
+          $DataRoot = Join-Path $env:ProgramData 'Kramo'
+          $Marker = Join-Path (Join-Path $DataRoot 'data') 'ci-reinstall-preservation.marker'
+          Set-Content -LiteralPath $Marker -Value 'preserve-me' -Encoding ASCII
+
+          $ReinstallLog = Join-Path $env:TEMP 'Kramo-CI-reinstall.log'
+          $ReinstallArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/LOG=$ReinstallLog")
+          $Reinstall = Start-Process -FilePath $Installer -ArgumentList $ReinstallArgs -Wait -PassThru
+          if ($Reinstall.ExitCode -ne 0) { throw "Kramo reinstall failed with exit code $($Reinstall.ExitCode). See $ReinstallLog." }
+          if (-not (Test-Path -LiteralPath $Marker)) { throw 'Reinstall removed persistent customer data.' }
+          Assert-KramoHealthy
+
+          # Inject a failure after database migration. The installer trap
+          # must unregister the failed wrapper, restore the saved XML and restart
+          # the previously working service without touching customer data.
+          $InstallScript = Join-Path $env:ProgramFiles 'Kramo\install.ps1'
+          $OriginalScript = [System.IO.File]::ReadAllText($InstallScript)
+          $Anchor = 'Start-Service -Name $ServiceName -ErrorAction Stop'
+          $AnchorIndex = $OriginalScript.LastIndexOf($Anchor)
+          if ($AnchorIndex -lt 0) { throw 'Could not locate the post-migration failure injection point.' }
+          $InjectedScript = $OriginalScript.Insert($AnchorIndex, "throw 'CI injected failure after database migration.';" + [Environment]::NewLine + '    ')
+          [System.IO.File]::WriteAllText($InstallScript, $InjectedScript, [System.Text.UTF8Encoding]::new($false))
+          try {
+            & $PowerShell -NoProfile -ExecutionPolicy Bypass -File $InstallScript
+            $FailureExitCode = $LASTEXITCODE
+            if ($FailureExitCode -eq 0) { throw 'Injected installer failure unexpectedly returned success.' }
+          } finally {
+            [System.IO.File]::WriteAllText($InstallScript, $OriginalScript, [System.Text.UTF8Encoding]::new($false))
+          }
+          if (-not (Test-Path -LiteralPath $Marker)) { throw 'Failure rollback removed persistent customer data.' }
+          Assert-KramoHealthy
+          Write-Host 'First install, reinstall, customer-data preservation and failed-upgrade rollback passed.'
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kramo-Windows-x64-ci-only
+          path: deploy/windows/build/installer/*.exe
+          if-no-files-found: error
+          retention-days: 14
