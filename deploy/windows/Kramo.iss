@@ -111,11 +111,11 @@ begin
   WizardForm.StatusLabel.Caption := 'Kramo: перевірка конфігурації, реєстрація служби, міграція бази та перевірка готовності...';
   WizardForm.Update;
   PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
-  Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\install.ps1') + '"';
+  Parameters := '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\install-bootstrap.ps1') + '"';
   if not Exec(PowerShell, Parameters, ExpandConstant('{app}'), SW_SHOW, ewWaitUntilTerminated, ResultCode) then
    RaiseException('Не вдалося запустити сценарій встановлення Kramo. Перевірте права адміністратора та повторіть спробу.');
   if ResultCode <> 0 then
-   RaiseException('Встановлення Kramo завершилося з помилкою (код ' + IntToStr(ResultCode) + '). Дані користувача збережено. Журнали: %ProgramData%\Kramo\logs\install.log, install-console.log та service-install.log');
+   RaiseException('Встановлення Kramo завершилося з помилкою (код ' + IntToStr(ResultCode) + '). Дані користувача збережено. Журнали: %ProgramData%\Kramo\logs\install-bootstrap.log, install-console.log, install-stderr.log та service-install.log');
  end;
  if CurStep = ssDone then
   SetupCompleted := True;
