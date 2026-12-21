@@ -71,7 +71,8 @@ if ([string]$StagedLicense.public_key -ne $LicensePublicKey -or [string]$StagedL
     throw 'Staged license-config.json does not match the configured publisher key and beta token.'
 }
 if (-not (Test-Path -LiteralPath (Join-Path $Stage 'install.ps1'))) { throw 'Installer entry script is missing from the staged payload root.' }
-Write-Host 'Installer preflight: root license-config.json and install.ps1 verified.'
+if (-not (Test-Path -LiteralPath (Join-Path $Stage 'install-bootstrap.ps1'))) { throw 'Installer diagnostic bootstrap is missing from the staged payload root.' }
+Write-Host 'Installer preflight: root license-config.json, install.ps1 and install-bootstrap.ps1 verified.'
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\Kramo.iss') $Tools
 
 & (Join-Path $Runtime 'python.exe') (Join-Path $App 'manage.py') collectstatic --noinput
