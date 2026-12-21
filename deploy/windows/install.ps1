@@ -21,6 +21,7 @@ $MigrationStarted = $false
 
 $InstallLog = Join-Path $Data 'logs\install.log'
 $BootstrapLog = Join-Path $env:TEMP 'Kramo-install-bootstrap.log'
+$ConsoleLog = Join-Path $Data 'logs\install-console.log'
 try {
     New-Item -ItemType Directory -Force -Path (Join-Path $Data 'logs') | Out-Null
     try {
@@ -41,8 +42,9 @@ try { $Host.UI.RawUI.WindowTitle = 'Kramo CRM — встановлення' } ca
 function Write-KramoInstallFailure([string]$Message) {
     $Entry = "[{0}] INSTALL FAILURE: {1}" -f (Get-Date -Format o), $Message
     try { Add-Content -LiteralPath $InstallLog -Value $Entry } catch { }
+    try { Add-Content -LiteralPath $ConsoleLog -Value $Entry -Encoding UTF8 } catch { }
     if ($InstallLog -ne $BootstrapLog) {
-        try { Add-Content -LiteralPath $BootstrapLog -Value $Entry } catch { }
+        try { Add-Content -LiteralPath $BootstrapLog -Value $Entry -Encoding UTF8 } catch { }
     }
 }
 Write-Host '============================================================'
@@ -320,6 +322,8 @@ Set-Content -Path (Join-Path $ServiceHome 'KramoService.xml') -Value $ServiceXml
 function Invoke-KramoAclStep([string]$Step, [scriptblock]$Action) {
     try {
         & $Action
+        $SuccessEntry = "[{0}] ACL OK | Step={1}" -f (Get-Date -Format o), $Step
+        try { Add-Content -LiteralPath $ConsoleLog -Value $SuccessEntry -Encoding UTF8 } catch {}
         Write-Host ("ACL OK: " + $Step)
     } catch {
         $Record = $_
@@ -329,6 +333,7 @@ function Invoke-KramoAclStep([string]$Step, [scriptblock]$Action) {
         $Detail = "[{0}] ACL FAILURE | Step={1} | Line={2} | Command={3} | Error={4} | Stack={5}" -f (Get-Date -Format o), $Step, $LineNumber, $Command, $Record.Exception.ToString(), $Stack
         try { Add-Content -LiteralPath $InstallLog -Value $Detail -Encoding UTF8 } catch {}
         try { Add-Content -LiteralPath $BootstrapLog -Value $Detail -Encoding UTF8 } catch {}
+        try { Add-Content -LiteralPath $ConsoleLog -Value $Detail -Encoding UTF8 } catch {}
         throw ("ACL step '{0}' failed at script line {1}: {2}" -f $Step, $LineNumber, $Record.Exception.Message)
     }
 }
