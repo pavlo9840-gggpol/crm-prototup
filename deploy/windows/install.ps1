@@ -316,27 +316,106 @@ if ([regex]::IsMatch($ServiceXml, '__[A-Z0-9_]+__')) { throw 'WinSW service XML 
 if ($ParsedServiceXml.service.id -ne $ServiceName) { throw 'WinSW service XML has an unexpected service id.' }
 Set-Content -Path (Join-Path $ServiceHome 'KramoService.xml') -Value $ServiceXml -Encoding UTF8
 
-$Acl = Get-Acl $Data
-$Acl.SetAccessRuleProtection($true, $false)
-$SystemRule = New-Object System.Security.AccessControl.FileSystemAccessRule('SYSTEM', 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
-$AdminRule = New-Object System.Security.AccessControl.FileSystemAccessRule('Administrators', 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')
-$Acl.SetAccessRule($SystemRule)
-$Acl.SetAccessRule($AdminRule)
-Set-Acl -Path $Data -AclObject $Acl
+# Explicit .NET enum values and SIDs avoid PowerShell 5.1 string-to-enum overload inference.
+function Invoke-KramoAclStep([string]$Step, [scriptblock]$Action) {
+    try {
+        & $Action
+        Write-Host ("ACL OK: " + $Step)
+    } catch {
+        $Record = $_
+        $Command = if ($Record.InvocationInfo -and $Record.InvocationInfo.Line) { $Record.InvocationInfo.Line.Trim() } else { '<command unavailable>' }
+        $LineNumber = if ($Record.InvocationInfo) { $Record.InvocationInfo.ScriptLineNumber } else { 0 }
+        $Stack = [string]$Record.ScriptStackTrace
+        $Detail = "[{0}] ACL FAILURE | Step={1} | Line={2} | Command={3} | Error={4} | Stack={5}" -f (Get-Date -Format o), $Step, $LineNumber, $Command, $Record.Exception.ToString(), $Stack
+        try { Add-Content -LiteralPath $InstallLog -Value $Detail -Encoding UTF8 } catch {}
+        try { Add-Content -LiteralPath $BootstrapLog -Value $Detail -Encoding UTF8 } catch {}
+        throw ("ACL step '{0}' failed at script line {1}: {2}" -f $Step, $LineNumber, $Record.Exception.Message)
+    }
+}
 
-$EnvAcl = Get-Acl -LiteralPath $EnvFile
-$EnvAcl.SetAccessRuleProtection($true, $false)
-$EnvSystemRule = New-Object System.Security.AccessControl.FileSystemAccessRule('SYSTEM', 'FullControl', 'Allow')
-$EnvAdminRule = New-Object System.Security.AccessControl.FileSystemAccessRule('Administrators', 'FullControl', 'Allow')
-$EnvAcl.SetAccessRule($EnvSystemRule)
-$EnvAcl.SetAccessRule($EnvAdminRule)
-Set-Acl -LiteralPath $EnvFile -AclObject $EnvAcl
+[System.Security.Principal.SecurityIdentifier]$SystemSid = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')
+[System.Security.Principal.SecurityIdentifier]$AdministratorsSid = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')
+[System.Security.Principal.SecurityIdentifier]$UsersSid = New-Object System.Security.Principal.SecurityIdentifier([System.Security.Principal.WellKnownSidType]::BuiltinUsersSid, $null)
+[System.Security.AccessControl.FileSystemRights]$FullControlRights = [System.Security.AccessControl.FileSystemRights]::FullControl
+[System.Security.AccessControl.FileSystemRights]$ReadRights = [System.Security.AccessControl.FileSystemRights]::Read
+[System.Security.AccessControl.AccessControlType]$AllowAccess = [System.Security.AccessControl.AccessControlType]::Allow
+[System.Security.AccessControl.InheritanceFlags]$DirectoryInheritance = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
+[System.Security.AccessControl.PropagationFlags]$NoPropagation = [System.Security.AccessControl.PropagationFlags]::None
 
-$ConfigAcl = Get-Acl -LiteralPath $UpdateConfig
-$UsersSid = New-Object System.Security.Principal.SecurityIdentifier([System.Security.Principal.WellKnownSidType]::BuiltinUsersSid, $null)
-$UsersReadRule = New-Object System.Security.AccessControl.FileSystemAccessRule($UsersSid, 'Read', 'Allow')
-$ConfigAcl.SetAccessRule($UsersReadRule)
-Set-Acl -LiteralPath $UpdateConfig -AclObject $ConfigAcl
+function Test-KramoAclEntry([string]$Path, [System.Security.Principal.SecurityIdentifier]$Identity, [System.Security.AccessControl.FileSystemRights]$Rights) {
+    $ReadBack = Get-Acl -LiteralPath $Path -ErrorAction Stop
+    $Rules = $ReadBack.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])
+    foreach ($Rule in $Rules) {
+        if ($Rule.IdentityReference.Value -eq $Identity.Value -and
+            $Rule.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Allow -and
+            (($Rule.FileSystemRights -band $Rights) -eq $Rights)) {
+            return $true
+        }
+    }
+    return $false
+}
+
+$DataAcl = $null
+Invoke-KramoAclStep 'read ProgramData ACL' { $DataAcl = Get-Acl -LiteralPath $Data -ErrorAction Stop }
+Invoke-KramoAclStep 'protect ProgramData ACL inheritance' { $DataAcl.SetAccessRuleProtection($true, $false) }
+$SystemDataRule = $null
+Invoke-KramoAclStep 'construct SYSTEM directory rule' {
+    $SystemDataRule = New-Object System.Security.AccessControl.FileSystemAccessRule($SystemSid, $FullControlRights, $DirectoryInheritance, $NoPropagation, $AllowAccess)
+}
+$AdminDataRule = $null
+Invoke-KramoAclStep 'construct Administrators directory rule' {
+    $AdminDataRule = New-Object System.Security.AccessControl.FileSystemAccessRule($AdministratorsSid, $FullControlRights, $DirectoryInheritance, $NoPropagation, $AllowAccess)
+}
+Invoke-KramoAclStep 'apply SYSTEM directory rule' { $DataAcl.SetAccessRule($SystemDataRule) }
+Invoke-KramoAclStep 'apply Administrators directory rule' { $DataAcl.SetAccessRule($AdminDataRule) }
+Invoke-KramoAclStep 'write ProgramData ACL' { Set-Acl -LiteralPath $Data -AclObject $DataAcl -ErrorAction Stop }
+Invoke-KramoAclStep 'verify ProgramData ACL protection' {
+    $VerifiedDataAcl = Get-Acl -LiteralPath $Data -ErrorAction Stop
+    if (-not $VerifiedDataAcl.AreAccessRulesProtected) { throw 'ProgramData ACL inheritance is still enabled.' }
+}
+Invoke-KramoAclStep 'verify SYSTEM ProgramData permissions' {
+    if (-not (Test-KramoAclEntry -Path $Data -Identity $SystemSid -Rights $FullControlRights)) { throw 'SYSTEM FullControl ACE is missing on ProgramData.' }
+}
+Invoke-KramoAclStep 'verify Administrators ProgramData permissions' {
+    if (-not (Test-KramoAclEntry -Path $Data -Identity $AdministratorsSid -Rights $FullControlRights)) { throw 'Administrators FullControl ACE is missing on ProgramData.' }
+}
+
+$EnvAcl = $null
+Invoke-KramoAclStep 'read environment-file ACL' { $EnvAcl = Get-Acl -LiteralPath $EnvFile -ErrorAction Stop }
+Invoke-KramoAclStep 'protect environment-file ACL inheritance' { $EnvAcl.SetAccessRuleProtection($true, $false) }
+$EnvSystemRule = $null
+Invoke-KramoAclStep 'construct SYSTEM environment-file rule' {
+    $EnvSystemRule = New-Object System.Security.AccessControl.FileSystemAccessRule($SystemSid, $FullControlRights, $AllowAccess)
+}
+$EnvAdminRule = $null
+Invoke-KramoAclStep 'construct Administrators environment-file rule' {
+    $EnvAdminRule = New-Object System.Security.AccessControl.FileSystemAccessRule($AdministratorsSid, $FullControlRights, $AllowAccess)
+}
+Invoke-KramoAclStep 'apply SYSTEM environment-file rule' { $EnvAcl.SetAccessRule($EnvSystemRule) }
+Invoke-KramoAclStep 'apply Administrators environment-file rule' { $EnvAcl.SetAccessRule($EnvAdminRule) }
+Invoke-KramoAclStep 'write environment-file ACL' { Set-Acl -LiteralPath $EnvFile -AclObject $EnvAcl -ErrorAction Stop }
+Invoke-KramoAclStep 'verify environment-file ACL protection' {
+    $VerifiedEnvAcl = Get-Acl -LiteralPath $EnvFile -ErrorAction Stop
+    if (-not $VerifiedEnvAcl.AreAccessRulesProtected) { throw 'Environment-file ACL inheritance is still enabled.' }
+}
+Invoke-KramoAclStep 'verify SYSTEM environment-file permissions' {
+    if (-not (Test-KramoAclEntry -Path $EnvFile -Identity $SystemSid -Rights $FullControlRights)) { throw 'SYSTEM FullControl ACE is missing on environment file.' }
+}
+Invoke-KramoAclStep 'verify Administrators environment-file permissions' {
+    if (-not (Test-KramoAclEntry -Path $EnvFile -Identity $AdministratorsSid -Rights $FullControlRights)) { throw 'Administrators FullControl ACE is missing on environment file.' }
+}
+
+$ConfigAcl = $null
+Invoke-KramoAclStep 'read updater-config ACL' { $ConfigAcl = Get-Acl -LiteralPath $UpdateConfig -ErrorAction Stop }
+$UsersReadRule = $null
+Invoke-KramoAclStep 'construct Builtin Users updater-config read rule' {
+    $UsersReadRule = New-Object System.Security.AccessControl.FileSystemAccessRule($UsersSid, $ReadRights, $AllowAccess)
+}
+Invoke-KramoAclStep 'apply Builtin Users updater-config read rule' { $ConfigAcl.SetAccessRule($UsersReadRule) }
+Invoke-KramoAclStep 'write updater-config ACL' { Set-Acl -LiteralPath $UpdateConfig -AclObject $ConfigAcl -ErrorAction Stop }
+Invoke-KramoAclStep 'verify Builtin Users updater-config read permissions' {
+    if (-not (Test-KramoAclEntry -Path $UpdateConfig -Identity $UsersSid -Rights $ReadRights)) { throw 'Builtin Users Read ACE is missing on updater config.' }
+}
 
 $ExistingService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($ExistingService) {
@@ -386,20 +465,40 @@ function Show-KramoServiceDiagnostics {
     }
 }
 
+$ServiceInstallLog = Join-Path (Join-Path $Data 'logs') 'service-install.log'
+function Invoke-KramoWinSW([string]$Operation) {
+    $Identity = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+    $Header = "[{0}] Command: {1} {2}; WorkingDirectory: {3}; Identity: {4}" -f (Get-Date -Format o), $ServiceExe, $Operation, $ServiceHome, $Identity
+    Add-Content -LiteralPath $ServiceInstallLog -Value $Header -Encoding UTF8
+    Write-Host $Header
+    $Output = @(& $ServiceExe $Operation 2>&1)
+    $ExitCode = $LASTEXITCODE
+    foreach ($Line in $Output) {
+        $LineText = [string]$Line
+        Add-Content -LiteralPath $ServiceInstallLog -Value $LineText -Encoding UTF8
+        Write-Host $LineText
+    }
+    Add-Content -LiteralPath $ServiceInstallLog -Value ("[{0}] ExitCode: {1}" -f (Get-Date -Format o), $ExitCode) -Encoding UTF8
+    if ($ExitCode -ne 0) { throw "WinSW command '$Operation' failed with exit code $ExitCode. Details: $ServiceInstallLog" }
+}
+
 Push-Location $ServiceHome
 try {
     $ServiceRegistrationAttempted = $true
-    & $ServiceExe install
-    if ($LASTEXITCODE -ne 0) { throw "WinSW service registration failed with exit code $LASTEXITCODE." }
+    Invoke-KramoWinSW 'install'
     $Registered = $false
-    for ($i = 0; $i -lt 10; $i++) {
-        if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) { $Registered = $true; break }
+    for ($i = 0; $i -lt 15; $i++) {
+        $RegisteredService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+        if ($RegisteredService) { $Registered = $true; break }
         Start-Sleep -Seconds 1
     }
     if (-not $Registered) {
-        & sc.exe query $ServiceName 2>&1 | ForEach-Object { Write-Host $_ }
-        throw "WinSW returned success but Windows service $ServiceName was not registered."
+        Add-Content -LiteralPath $ServiceInstallLog -Value 'Windows SCM query after WinSW install:' -Encoding UTF8
+        (& sc.exe query $ServiceName 2>&1 | Out-String) | Add-Content -LiteralPath $ServiceInstallLog -Encoding UTF8
+        (& sc.exe qc $ServiceName 2>&1 | Out-String) | Add-Content -LiteralPath $ServiceInstallLog -Encoding UTF8
+        throw "WinSW completed without registering Windows service $ServiceName. Inspect $ServiceInstallLog."
     }
+    Add-Content -LiteralPath $ServiceInstallLog -Value ("[{0}] Windows SCM confirms service registration." -f (Get-Date -Format o)) -Encoding UTF8
 } finally { Pop-Location }
 
 Write-Progress -Activity 'Встановлення Kramo CRM' -Status 'Резервна копія та оновлення структури бази' -PercentComplete 75
@@ -421,9 +520,19 @@ try {
 } finally { Pop-Location }
 
 try {
+    Add-Content -LiteralPath $ServiceInstallLog -Value ("[{0}] Starting service {1}." -f (Get-Date -Format o), $ServiceName) -Encoding UTF8
     Start-Service -Name $ServiceName -ErrorAction Stop
+    (Get-Service -Name $ServiceName -ErrorAction Stop).WaitForStatus('Running', [TimeSpan]::FromSeconds(45))
+    $RunningService = Get-CimInstance -ClassName Win32_Service -Filter ("Name='{0}'" -f $ServiceName) -ErrorAction Stop
+    Add-Content -LiteralPath $ServiceInstallLog -Value ("[{0}] SCM state={1}; StartName={2}; ProcessId={3}" -f (Get-Date -Format o), $RunningService.State, $RunningService.StartName, $RunningService.ProcessId) -Encoding UTF8
 } catch {
-    Write-Host ("Start-Service failed: " + $_.Exception.Message)
+    $StartFailure = $_
+    $StartLine = if ($StartFailure.InvocationInfo) { $StartFailure.InvocationInfo.ScriptLineNumber } else { 0 }
+    $StartCommand = if ($StartFailure.InvocationInfo) { $StartFailure.InvocationInfo.Line.Trim() } else { '<command unavailable>' }
+    $StartStack = [string]$StartFailure.ScriptStackTrace
+    $StartDetail = "[{0}] SERVICE START FAILURE | Line={1} | Command={2} | Error={3} | Stack={4}" -f (Get-Date -Format o), $StartLine, $StartCommand, $StartFailure.Exception.ToString(), $StartStack
+    Add-Content -LiteralPath $ServiceInstallLog -Value $StartDetail -Encoding UTF8
+    Write-Host ("Start-Service failed: " + $StartFailure.Exception.Message)
     Show-KramoServiceDiagnostics
     throw
 }
