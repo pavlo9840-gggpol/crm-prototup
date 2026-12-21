@@ -54,7 +54,8 @@ begin
   'Дані магазину та резервні копії зберігаються окремо в %ProgramData%\Kramo.' + #13#10 +
   'Повторне встановлення не повинно видаляти дані. Для встановлення потрібні права адміністратора.' + #13#10 + #13#10 +
   'Якщо перевірка завершиться помилкою, відкрийте журнал:' + #13#10 +
-  '%ProgramData%\Kramo\logs\install.log');
+  '%ProgramData%\Kramo\logs\install.log' + #13#10 +
+  'Додатковий журнал консолі: %ProgramData%\Kramo\logs\install-console.log');
 end;
 
 function InitializeSetup(): Boolean;
@@ -117,7 +118,7 @@ begin
   if not Exec(PowerShell, Parameters, ExpandConstant('{app}'), SW_SHOW, ewWaitUntilTerminated, ResultCode) then
    RaiseException('Не вдалося запустити сценарій встановлення Kramo. Перевірте права адміністратора та повторіть спробу.');
   if ResultCode <> 0 then
-   RaiseException('Встановлення Kramo завершилося з помилкою (код ' + IntToStr(ResultCode) + '). Дані користувача збережено. Журнал: %ProgramData%\Kramo\logs\install.log');
+   RaiseException('Встановлення Kramo завершилося з помилкою (код ' + IntToStr(ResultCode) + '). Дані користувача збережено. Журнали: %ProgramData%\Kramo\logs\install.log та install-console.log');
  end;
  if CurStep = ssDone then
   SetupCompleted := True;
