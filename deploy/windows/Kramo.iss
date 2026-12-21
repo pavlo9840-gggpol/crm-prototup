@@ -55,7 +55,8 @@ begin
   'Повторне встановлення не повинно видаляти дані. Для встановлення потрібні права адміністратора.' + #13#10 + #13#10 +
   'Якщо перевірка завершиться помилкою, відкрийте журнал:' + #13#10 +
   '%ProgramData%\Kramo\logs\install.log' + #13#10 +
-  'Додатковий журнал консолі: %ProgramData%\Kramo\logs\install-console.log');
+  'Додатковий журнал консолі: %ProgramData%\Kramo\logs\install-console.log' + #13#10 +
+  'Журнал зупинки служби: %ProgramData%\Kramo\logs\preinstall-service-stop.log');
 end;
 
 function InitializeSetup(): Boolean;
@@ -86,16 +87,15 @@ var
  Parameters: String;
 begin
  Result := '';
- { A reinstall must stop the local writer before Inno Setup overwrites app/runtime files. }
  ServiceMayNeedRestart := True;
  PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
- { A missing service is normal on first install. Suppress Get-Service's
-   non-terminating "service not found" error and return success explicitly. }
- Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$s=Get-Service -Name KramoLocalCRM -ErrorAction SilentlyContinue 2>$null; if($null -eq $s){exit 0}; $ErrorActionPreference=''Stop''; if($s.Status -ne ''Stopped''){Stop-Service -Name KramoLocalCRM -Force -ErrorAction Stop; (Get-Service -Name KramoLocalCRM -ErrorAction Stop).WaitForStatus(''Stopped'',[TimeSpan]::FromSeconds(45))}; exit 0"';
- if not Exec(PowerShell, Parameters, '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
-  Result := 'Не вдалося запустити PowerShell для безпечної зупинки служби Kramo.'
+ { Log the exact stop-service phase persistently; show PowerShell so diagnostics are not hidden.
+   First-install missing service is a valid state and must not abort setup. }
+ Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "$ErrorActionPreference=''Stop''; $log=Join-Path $env:ProgramData ''Kramo\logs\preinstall-service-stop.log''; New-Item -ItemType Directory -Force -Path (Split-Path $log) | Out-Null; Start-Transcript -Path $log -Append; try { $s=Get-Service -Name KramoLocalCRM -ErrorAction SilentlyContinue; if($null -eq $s){ Write-Output ''SERVICE ABSENT: first-install path; continue.''; exit 0 }; Write-Output (''SERVICE FOUND: status='' + $s.Status); if($s.Status -ne ''Stopped''){ Stop-Service -Name KramoLocalCRM -Force -ErrorAction Stop; (Get-Service -Name KramoLocalCRM -ErrorAction Stop).WaitForStatus(''Stopped'',[TimeSpan]::FromSeconds(45)); Write-Output ''SERVICE STOPPED OK'' }; exit 0 } catch { Write-Error (($_ | Format-List * -Force | Out-String)); Write-Output $_.ScriptStackTrace; exit 1 } finally { Stop-Transcript }"';
+ if not Exec(PowerShell, Parameters, '', SW_SHOW, ewWaitUntilTerminated, ResultCode) then
+  Result := 'Не вдалося запустити PowerShell для зупинки служби Kramo. Журнал: %ProgramData%\Kramo\logs\preinstall-service-stop.log'
  else if ResultCode <> 0 then
-  Result := 'Не вдалося зупинити службу Kramo. Файли програми не змінено; перевірте службу та повторіть інсталяцію.';
+  Result := 'Не вдалося зупинити службу Kramo (код ' + IntToStr(ResultCode) + '). Файли програми не змінено. Перевірте журнал %ProgramData%\Kramo\logs\preinstall-service-stop.log.';
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -111,14 +111,11 @@ begin
   WizardForm.StatusLabel.Caption := 'Kramo: перевірка конфігурації, реєстрація служби, міграція бази та перевірка готовності...';
   WizardForm.Update;
   PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
-  { Invoke the installer script directly. The previous -Command/Tee pipeline
-    could return success without launching install.ps1, leaving no transcript
-    and no registered service. PowerShell's own transcript is the durable log. }
   Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\install.ps1') + '"';
   if not Exec(PowerShell, Parameters, ExpandConstant('{app}'), SW_SHOW, ewWaitUntilTerminated, ResultCode) then
    RaiseException('Не вдалося запустити сценарій встановлення Kramo. Перевірте права адміністратора та повторіть спробу.');
   if ResultCode <> 0 then
-   RaiseException('Встановлення Kramo завершилося з помилкою (код ' + IntToStr(ResultCode) + '). Дані користувача збережено. Журнали: %ProgramData%\Kramo\logs\install.log та install-console.log');
+   RaiseException('Встановлення Kramo завершилося з помилкою (код ' + IntToStr(ResultCode) + '). Дані користувача збережено. Журнали: %ProgramData%\Kramo\logs\install.log, install-console.log та service-install.log');
  end;
  if CurStep = ssDone then
   SetupCompleted := True;
@@ -129,7 +126,6 @@ var
  ResultCode: Integer;
  PowerShell: String;
 begin
- { If setup was cancelled before file replacement, bring the previous service back. }
  if ServiceMayNeedRestart and not InstallFilesStarted and not SetupCompleted then
  begin
   PowerShell := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
