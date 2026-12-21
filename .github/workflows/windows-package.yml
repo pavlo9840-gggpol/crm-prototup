@@ -25,7 +25,7 @@ jobs:
       - name: Parse Windows deployment PowerShell syntax
         shell: pwsh
         run: |
-          foreach ($File in @('./deploy/windows/build.ps1', './deploy/windows/install.ps1', './deploy/windows/update.ps1', './deploy/windows/uninstall.ps1', './deploy/windows/configure-lan-firewall.ps1')) {
+          foreach ($File in @('./deploy/windows/build.ps1', './deploy/windows/install.ps1', './deploy/windows/install-bootstrap.ps1', './deploy/windows/update.ps1', './deploy/windows/uninstall.ps1', './deploy/windows/configure-lan-firewall.ps1')) {
             $Tokens = $null
             $Errors = $null
             [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $File), [ref]$Tokens, [ref]$Errors) | Out-Null
@@ -61,6 +61,23 @@ jobs:
           if (-not $Installer) { throw 'Compiled Kramo installer was not found.' }
           $InstallLog = Join-Path $env:TEMP 'Kramo-CI-first-install.log'
           $PowerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+          function Show-KramoInstallDiagnostics {
+            $DiagnosticDirs = @((Join-Path $env:ProgramData 'Kramo\logs'), (Join-Path $env:TEMP 'Kramo-install-diagnostics'))
+            $DiagnosticFiles = @('install-bootstrap.log', 'install-console.log', 'install-stderr.log', 'install.log', 'service-install.log', 'preinstall-service-stop.log')
+            foreach ($Directory in $DiagnosticDirs) {
+              if (Test-Path -LiteralPath $Directory) {
+                Write-Host "Kramo diagnostic directory: $Directory"
+                Get-ChildItem -LiteralPath $Directory -Force | Select-Object Name,Length,LastWriteTime | Format-Table | Out-String | Write-Host
+                foreach ($Name in $DiagnosticFiles) {
+                  $Path = Join-Path $Directory $Name
+                  if (Test-Path -LiteralPath $Path) {
+                    Write-Host "===== $Path ====="
+                    Get-Content -LiteralPath $Path -Tail 300 | ForEach-Object { Write-Host $_ }
+                  }
+                }
+              }
+            }
+          }
           $InstallArgs = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/LOG=$InstallLog")
           $FirstInstall = Start-Process -FilePath $Installer -ArgumentList $InstallArgs -Wait -PassThru
           if ($FirstInstall.ExitCode -ne 0) {
@@ -70,8 +87,7 @@ jobs:
             if (Test-Path -LiteralPath $TranscriptLog) { Write-Host 'Kramo installation transcript:'; Get-Content -LiteralPath $TranscriptLog -Tail 250 | ForEach-Object { Write-Host $_ } }
             $ServiceLogDir = Join-Path (Join-Path $env:ProgramData 'Kramo') 'logs'
             if (Test-Path -LiteralPath $ServiceLogDir) { Get-ChildItem -LiteralPath $ServiceLogDir -Force | Select-Object Name,Length,LastWriteTime | Format-Table | Out-String | Write-Host }
-            $BootstrapLog = Join-Path $env:TEMP 'Kramo-install-bootstrap.log'
-            if (Test-Path -LiteralPath $BootstrapLog) { Write-Host 'Kramo bootstrap fallback log:'; Get-Content -LiteralPath $BootstrapLog -Tail 200 | ForEach-Object { Write-Host $_ } }
+            Show-KramoInstallDiagnostics
             throw "First Kramo installation failed with exit code $($FirstInstall.ExitCode). See diagnostics above."
           }
           $InstalledService = Get-Service -Name 'KramoLocalCRM' -ErrorAction SilentlyContinue
@@ -86,8 +102,7 @@ jobs:
             $ProgramRoot = Join-Path $env:ProgramFiles 'Kramo'
             Write-Host "Program root exists: $(Test-Path -LiteralPath $ProgramRoot)"
             if (Test-Path -LiteralPath $ProgramRoot) { Get-ChildItem -LiteralPath $ProgramRoot -Force | Select-Object Name,Length | Format-Table | Out-String | Write-Host }
-            $BootstrapLog = Join-Path $env:TEMP 'Kramo-install-bootstrap.log'
-            if (Test-Path -LiteralPath $BootstrapLog) { Write-Host 'Kramo bootstrap fallback log:'; Get-Content -LiteralPath $BootstrapLog -Tail 200 | ForEach-Object { Write-Host $_ } }
+            Show-KramoInstallDiagnostics
             $ServiceHome = Join-Path $env:ProgramData 'Kramo\service'
             if (Test-Path -LiteralPath $ServiceHome) { Get-ChildItem -LiteralPath $ServiceHome -Force | Select-Object Name,Length,LastWriteTime | Format-Table | Out-String | Write-Host }
             throw 'Inno Setup returned success but KramoLocalCRM was not registered.'
