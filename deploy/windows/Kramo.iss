@@ -113,11 +113,11 @@ begin
   { Invoke the installer script directly. The previous -Command/Tee pipeline
     could return success without launching install.ps1, leaving no transcript
     and no registered service. PowerShell's own transcript is the durable log. }
-  Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\\install.ps1') + '"';
+  Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\install.ps1') + '"';
   if not Exec(PowerShell, Parameters, ExpandConstant('{app}'), SW_SHOW, ewWaitUntilTerminated, ResultCode) then
    RaiseException('Не вдалося запустити сценарій встановлення Kramo. Перевірте права адміністратора та повторіть спробу.');
   if ResultCode <> 0 then
-   RaiseException('Встановлення Kramo завершилося з помилкою (код ' + IntToStr(ResultCode) + '). Дані користувача збережено. Журнал: %ProgramData%\\Kramo\\logs\\install.log');
+   RaiseException('Встановлення Kramo завершилося з помилкою (код ' + IntToStr(ResultCode) + '). Дані користувача збережено. Журнал: %ProgramData%\Kramo\logs\install.log');
  end;
  if CurStep = ssDone then
   SetupCompleted := True;
