@@ -55,6 +55,7 @@ Copy-Item (Join-Path $RepoRoot 'scripts\prepare_sqlite_migration.py') $ClientScr
 
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\service.xml') (Join-Path $Stage 'KramoService.xml')
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\install.ps1') $Stage
+Copy-Item (Join-Path $RepoRoot 'deploy\windows\install-bootstrap.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\uninstall.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\diagnose.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\update.ps1') $Stage
