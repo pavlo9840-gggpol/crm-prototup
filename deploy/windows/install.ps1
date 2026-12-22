@@ -322,13 +322,14 @@ function Invoke-KramoIcacls([string]$Step, [string[]]$Arguments, [string[]]$Requ
             throw ("icacls.exe exited with code {0}: {1}" -f $ExitCode, $OutputText)
         }
         foreach ($Sid in $RequiredSids) {
-            if ($OutputText -notmatch [regex]::Escape($Sid)) {
-                # icacls may print a localized account name; query SID-form output
-                # through /findsid to verify the effective ACE independently.
-                $FindOutput = @(& "$env:SystemRoot\System32\icacls.exe" $Arguments[0] /findsid ("*" + $Sid) 2>&1)
-                if ($LASTEXITCODE -ne 0 -or (($FindOutput | Out-String) -notmatch [regex]::Escape($Sid))) {
-                    throw ("Required ACL SID {0} was not confirmed. icacls output: {1}" -f $Sid, (($FindOutput | Out-String).Trim()))
-                }
+            # /findsid reports a localized path ("SID Found: C:\\..."), not
+            # necessarily the SID text itself. Its exit code and explicit
+            # "SID Found:" record are the authoritative result.
+            $FindOutput = @(& "$env:SystemRoot\System32\icacls.exe" $Arguments[0] /findsid ("*" + $Sid) 2>&1)
+            $FindExitCode = $LASTEXITCODE
+            $FindText = ($FindOutput | Out-String).Trim()
+            if ($FindExitCode -ne 0 -or $FindText -notmatch '(?im)^SID Found:') {
+                throw ("Required ACL SID {0} was not confirmed (exit {1}). icacls output: {2}" -f $Sid, $FindExitCode, $FindText)
             }
         }
         $Entry = "[{0}] ACL OK | Step={1} | ExitCode={2} | Output={3}" -f (Get-Date -Format o), $Step, $ExitCode, $OutputText
