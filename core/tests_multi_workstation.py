@@ -85,7 +85,8 @@ class DatabaseConfigurationTests(TestCase):
             self.assertIn(f'name="{name}"', service)
             self.assertIn(f"'__{name}__'", installer)
         self.assertIn("ConvertTo-KramoXmlAttribute", installer)
-        self.assertIn("SetAccessRuleProtection($true, $false)", installer)
+        self.assertIn("Invoke-KramoIcacls 'protect environment file and grant SYSTEM/Administrators'", installer)
+        self.assertIn("/inheritance:r", installer)
         self.assertIn("manage.py serve --host=127.0.0.1", service)
         self.assertNotIn("0.0.0.0", service)
 

@@ -59,6 +59,36 @@ try {
         Write-Host "Bootstrap log: $BootstrapLog"
         Write-Host "PowerShell stdout: $StdoutLog"
         Write-Host "PowerShell stderr: $StderrLog"
+        $TransientRepairMarkers = @(
+            'Kramo service did not pass',
+            'port 8000',
+            'KramoLocalCRM',
+            'WinSW',
+            'HTTP',
+            'connection',
+            'UnicodeEncodeError'
+        )
+        $DiagnosticText = ''
+        foreach ($OutputPath in @($StdoutLog, $StderrLog, (Join-Path $LogRoot 'install.log'), (Join-Path $LogRoot 'service-install.log'))) {
+            if (Test-Path -LiteralPath $OutputPath) {
+                $DiagnosticText += Get-Content -LiteralPath $OutputPath -Raw -ErrorAction SilentlyContinue
+            }
+        }
+        $NeedsRepair = $false
+        foreach ($Marker in $TransientRepairMarkers) {
+            if ($DiagnosticText -match [regex]::Escape($Marker)) { $NeedsRepair = $true; break }
+        }
+        if ($NeedsRepair) {
+            Write-BootstrapLog 'SELF-REPAIR: retrying service registration and health checks after a 10-second stabilization delay.'
+            Write-Host 'Базова самодіагностика: виявлено тимчасову помилку служби. Повторна спроба безпечної реєстрації...'
+            Start-Sleep -Seconds 10
+            $Repair = Start-Process -FilePath $PowerShellExe -ArgumentList $Arguments -WorkingDirectory $PSScriptRoot -RedirectStandardOutput $StdoutLog -RedirectStandardError $StderrLog -Wait -PassThru -NoNewWindow
+            Write-BootstrapLog ("SELF-REPAIR exit code: {0}" -f $Repair.ExitCode)
+            if ($Repair.ExitCode -eq 0) {
+                Write-BootstrapLog 'BOOTSTRAP RESULT: INSTALL SUCCEEDED AFTER SELF-REPAIR'
+                exit 0
+            }
+        }
         exit $Child.ExitCode
     }
     Write-BootstrapLog 'BOOTSTRAP RESULT: INSTALL SUCCEEDED'

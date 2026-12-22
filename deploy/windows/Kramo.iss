@@ -22,6 +22,7 @@ ShowLanguageDialog=no
 DisableWelcomePage=no
 DisableReadyPage=no
 DisableFinishedPage=no
+SetupIconFile="assets\kramo-mark.ico"
 [Dirs]
 Name: "{commonappdata}\Kramo"; Permissions: system-full admins-full
 Name: "{commonappdata}\Kramo\data"; Permissions: system-full admins-full
@@ -30,8 +31,8 @@ Name: "{commonappdata}\Kramo\logs"; Permissions: system-full admins-full
 [Files]
 Source: "{#PayloadDir}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 [Icons]
-Name: "{group}\Kramo CRM"; Filename: "{app}\desktop\Kramo.Desktop.exe"
-Name: "{autodesktop}\Kramo CRM"; Filename: "{app}\desktop\Kramo.Desktop.exe"; Tasks: desktopicon
+Name: "{group}\Kramo CRM"; Filename: "{app}\desktop\Kramo.Desktop.exe"; IconFilename: "{app}\assets\kramo-mark.ico"
+Name: "{autodesktop}\Kramo CRM"; Filename: "{app}\desktop\Kramo.Desktop.exe"; IconFilename: "{app}\assets\kramo-mark.ico"; Tasks: desktopicon
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Additional icons:"
 [Run]

@@ -35,6 +35,11 @@ try {
 }
 
 try { $Host.UI.RawUI.WindowTitle = 'Kramo CRM — встановлення' } catch { }
+try {
+    Start-Transcript -LiteralPath $InstallLog -Append -ErrorAction Stop | Out-Null
+} catch {
+    Add-Content -LiteralPath $InstallLog -Value ("[{0}] Transcript initialization failed: {1}" -f (Get-Date -Format o), $_.Exception.Message) -Encoding UTF8 -ErrorAction SilentlyContinue
+}
 function Write-KramoInstallFailure([string]$Message) {
     $Entry = "[{0}] INSTALL FAILURE: {1}" -f (Get-Date -Format o), $Message
     try { Add-Content -LiteralPath $InstallLog -Value $Entry -Encoding UTF8 -ErrorAction Stop } catch { }
@@ -345,6 +350,7 @@ function Invoke-KramoIcacls([string]$Step, [string[]]$Arguments, [string[]]$Requ
 
 $Icacls = Join-Path $env:SystemRoot 'System32\icacls.exe'
 if (-not (Test-Path -LiteralPath $Icacls)) { throw 'Windows icacls.exe was not found.' }
+$BuiltinUsersSid = 'S-1-5-32-545'
 Invoke-KramoIcacls 'protect ProgramData and grant SYSTEM/Administrators' @(
     $Data, '/inheritance:r', '/grant:r',
     '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F'
@@ -384,6 +390,8 @@ $env:AUTOZAPAZ_DATA_DIR = Join-Path $Data 'data'
 $env:AUTOZAPAZ_BACKUP_DIR = Join-Path $Data 'backups'
 $env:AUTOZAPAZ_LICENSE_PUBLIC_KEY = $LicensePublicKey
 $env:AUTOZAPAZ_REQUIRE_LICENSE = '1'
+$env:PYTHONUTF8 = '1'
+$env:PYTHONIOENCODING = 'UTF-8'
 $env:KRAMO_DB_ENGINE = $DbEngine
 $env:KRAMO_DB_NAME = $DbName
 $env:KRAMO_DB_USER = $DbUser
@@ -436,7 +444,7 @@ try {
         Add-Content -LiteralPath $ServiceInstallLog -Value 'Windows SCM query after WinSW install:' -Encoding UTF8
         (& sc.exe query $ServiceName 2>&1 | Out-String) | Add-Content -LiteralPath $ServiceInstallLog -Encoding UTF8
         (& sc.exe qc $ServiceName 2>&1 | Out-String) | Add-Content -LiteralPath $ServiceInstallLog -Encoding UTF8
-        throw "WinSW completed without registering Windows service $ServiceName. Inspect $ServiceInstallLog."
+        throw "WinSW service registration failed: WinSW completed without registering Windows service $ServiceName. Inspect $ServiceInstallLog."
     }
     Add-Content -LiteralPath $ServiceInstallLog -Value ("[{0}] Windows SCM confirms service registration." -f (Get-Date -Format o)) -Encoding UTF8
 } finally { Pop-Location }
@@ -479,16 +487,45 @@ try {
 
 Write-Progress -Activity 'Встановлення Kramo CRM' -Status 'Запуск служби та перевірка доступності' -PercentComplete 90
 Write-Host '[6/6] Запуск служби та перевірка локального HTTP health-check...'
-$Ready = $false
-for ($i = 0; $i -lt 30; $i++) {
-    try {
-        $Response = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/login/' -UseBasicParsing -TimeoutSec 2
-        if ($Response.StatusCode -ge 200 -and $Response.StatusCode -lt 500) { $Ready = $true; break }
-    } catch { Start-Sleep -Seconds 2 }
+function Wait-KramoServiceReady {
+    for ($Attempt = 1; $Attempt -le 30; $Attempt++) {
+        $ServiceState = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+        if (-not $ServiceState) {
+            Add-Content -LiteralPath $ServiceInstallLog -Value ("[{0}] Ready check {1}: service is not registered." -f (Get-Date -Format o), $Attempt) -Encoding UTF8
+        } elseif ($ServiceState.Status -ne 'Running') {
+            Add-Content -LiteralPath $ServiceInstallLog -Value ("[{0}] Ready check {1}: SCM status={2}." -f (Get-Date -Format o), $Attempt, $ServiceState.Status) -Encoding UTF8
+        } else {
+            $Client = $null
+            try {
+                $Client = New-Object System.Net.Sockets.TcpClient
+                $Connected = $Client.ConnectAsync('127.0.0.1', 8000).Wait(2000)
+                if (-not $Connected) {
+                    Add-Content -LiteralPath $ServiceInstallLog -Value ("[{0}] Ready check {1}: port 8000 is not accepting connections." -f (Get-Date -Format o), $Attempt) -Encoding UTF8
+                } else {
+                    try {
+                        $Response = Invoke-WebRequest -Uri 'http://127.0.0.1:8000/login/' -UseBasicParsing -TimeoutSec 3
+                        if ($Response.StatusCode -ge 200 -and $Response.StatusCode -lt 500) {
+                            Add-Content -LiteralPath $ServiceInstallLog -Value ("[{0}] Ready check {1}: HTTP {2} from local CRM." -f (Get-Date -Format o), $Attempt, $Response.StatusCode) -Encoding UTF8
+                            return $true
+                        }
+                        Add-Content -LiteralPath $ServiceInstallLog -Value ("[{0}] Ready check {1}: unexpected HTTP status {2}." -f (Get-Date -Format o), $Attempt, $Response.StatusCode) -Encoding UTF8
+                    } catch {
+                        Add-Content -LiteralPath $ServiceInstallLog -Value ("[{0}] Ready check {1}: HTTP failure: {2}" -f (Get-Date -Format o), $Attempt, $_.Exception.Message) -Encoding UTF8
+                    }
+                }
+            } catch {
+                Add-Content -LiteralPath $ServiceInstallLog -Value ("[{0}] Ready check {1}: port check failure: {2}" -f (Get-Date -Format o), $Attempt, $_.Exception.Message) -Encoding UTF8
+            } finally {
+                if ($Client) { $Client.Dispose() }
+            }
+        }
+        Start-Sleep -Seconds 2
+    }
+    return $false
 }
-if (-not $Ready) {
+if (-not (Wait-KramoServiceReady)) {
     Show-KramoServiceDiagnostics
-    throw 'Kramo service did not pass the local HTTP health check. See %ProgramData%\Kramo\logs\install.log and service logs.'
+    throw 'Kramo service did not pass the local HTTP health check or staged readiness checks. See %ProgramData%\Kramo\logs\install.log and service logs.'
 }
 if (Test-Path -LiteralPath $PreviousServiceConfig) {
     Remove-Item -LiteralPath $PreviousServiceConfig -Force

@@ -60,6 +60,11 @@ Copy-Item (Join-Path $RepoRoot 'deploy\windows\uninstall.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\diagnose.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\update.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\configure-lan-firewall.ps1') $Stage
+$KramoAssets = Join-Path $Stage 'assets'
+New-Item -ItemType Directory -Force -Path $KramoAssets | Out-Null
+Copy-Item (Join-Path $RepoRoot 'deploy\windows\assets\kramo-mark.ico') $KramoAssets
+Copy-Item (Join-Path $RepoRoot 'deploy\windows\assets\kramo-mark.png') $KramoAssets
+Copy-Item (Join-Path $RepoRoot 'deploy\windows\assets\kramo-logo.png') $KramoAssets
 # Windows PowerShell 5.1 treats UTF-8 scripts without BOM as ANSI; normalize staged PowerShell payload to UTF-8 BOM.
 $PowerShellPayload = @('install.ps1', 'install-bootstrap.ps1', 'uninstall.ps1', 'diagnose.ps1', 'update.ps1', 'configure-lan-firewall.ps1')
 $Utf8Bom = New-Object System.Text.UTF8Encoding($true)
@@ -84,7 +89,7 @@ if ([string]$StagedLicense.public_key -ne $LicensePublicKey -or [string]$StagedL
 }
 if (-not (Test-Path -LiteralPath (Join-Path $Stage 'install.ps1'))) { throw 'Installer entry script is missing from the staged payload root.' }
 if (-not (Test-Path -LiteralPath (Join-Path $Stage 'install-bootstrap.ps1'))) { throw 'Installer diagnostic bootstrap is missing from the staged payload root.' }
-Write-Host 'Installer preflight: root license-config.json, install.ps1 and install-bootstrap.ps1 verified.'
+Write-Host 'Installer preflight: root license-config.json and install.ps1 verified; install-bootstrap.ps1 verified.'
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\Kramo.iss') $Tools
 
 & (Join-Path $Runtime 'python.exe') (Join-Path $App 'manage.py') collectstatic --noinput

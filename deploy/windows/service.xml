@@ -18,6 +18,8 @@
   <env name="AUTOZAPAZ_BACKUP_DIR" value="__BACKUP_DIR__"/>
   <env name="AUTOZAPAZ_LICENSE_PUBLIC_KEY" value="__LICENSE_PUBLIC_KEY__"/>
   <env name="AUTOZAPAZ_REQUIRE_LICENSE" value="1"/>
+  <env name="PYTHONUTF8" value="1"/>
+  <env name="PYTHONIOENCODING" value="UTF-8"/>
   <env name="AUTOZAPAZ_SECURE_COOKIES" value="__AUTOZAPAZ_SECURE_COOKIES__"/>
   <env name="KRAMO_TRUST_PROXY_HEADERS" value="__KRAMO_TRUST_PROXY_HEADERS__"/>
   <env name="KRAMO_HSTS_SECONDS" value="__KRAMO_HSTS_SECONDS__"/>
