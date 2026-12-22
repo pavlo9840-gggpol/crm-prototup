@@ -24,28 +24,22 @@ $BootstrapLog = Join-Path $env:TEMP 'Kramo-install-bootstrap.log'
 $ConsoleLog = Join-Path $Data 'logs\install-console.log'
 try {
     New-Item -ItemType Directory -Force -Path (Join-Path $Data 'logs') | Out-Null
-    try {
-        Start-Transcript -Path $InstallLog -Append -ErrorAction Stop | Out-Null
-    } catch {
-        if (-not (Test-Path -LiteralPath $InstallLog)) {
-            New-Item -ItemType File -Path $InstallLog -Force | Out-Null
-        }
-        Add-Content -LiteralPath $InstallLog -Value ("[{0}] Transcript initialization failed: {1}" -f (Get-Date -Format o), $_.Exception.Message)
+    if (-not (Test-Path -LiteralPath $InstallLog)) {
+        New-Item -ItemType File -Path $InstallLog -Force | Out-Null
     }
 } catch {
-    # Do not let an unavailable ProgramData log directory hide the real installer error.
-    $InstallLog = $BootstrapLog
-    Add-Content -LiteralPath $InstallLog -Value ("[{0}] Could not initialize ProgramData log directory: {1}" -f (Get-Date -Format o), $_.Exception.Message)
+    # Keep structured events separate from bootstrap stdout/stderr redirection.
+    $InstallLog = Join-Path $env:TEMP 'Kramo-install-events.log'
+    New-Item -ItemType File -Path $InstallLog -Force -ErrorAction SilentlyContinue | Out-Null
+    Add-Content -LiteralPath $InstallLog -Value ("[{0}] Could not initialize ProgramData log directory: {1}" -f (Get-Date -Format o), $_.Exception.Message) -ErrorAction SilentlyContinue
 }
 
 try { $Host.UI.RawUI.WindowTitle = 'Kramo CRM — встановлення' } catch { }
 function Write-KramoInstallFailure([string]$Message) {
     $Entry = "[{0}] INSTALL FAILURE: {1}" -f (Get-Date -Format o), $Message
-    try { Add-Content -LiteralPath $InstallLog -Value $Entry } catch { }
-    try { Add-Content -LiteralPath $ConsoleLog -Value $Entry -Encoding UTF8 } catch { }
-    if ($InstallLog -ne $BootstrapLog) {
-        try { Add-Content -LiteralPath $BootstrapLog -Value $Entry -Encoding UTF8 } catch { }
-    }
+    try { Add-Content -LiteralPath $InstallLog -Value $Entry -Encoding UTF8 -ErrorAction Stop } catch { }
+    # Console and bootstrap logs are owned by Start-Process redirection and the
+    # bootstrap parent respectively; never append to either from this child.
 }
 Write-Host '============================================================'
 Write-Host 'KRAMO CRM | ІНСТАЛЯЦІЯ ТА ПЕРЕВІРКА СЛУЖБИ'
@@ -107,7 +101,6 @@ trap {
             Write-Host ("Service rollback failed. Previous config: " + $PreviousServiceConfig + ". " + $_.Exception.Message) -ForegroundColor Red
         }
     }
-    try { Stop-Transcript | Out-Null } catch {}
     exit 1
 }
 
@@ -318,125 +311,50 @@ if ([regex]::IsMatch($ServiceXml, '__[A-Z0-9_]+__')) { throw 'WinSW service XML 
 if ($ParsedServiceXml.service.id -ne $ServiceName) { throw 'WinSW service XML has an unexpected service id.' }
 Set-Content -Path (Join-Path $ServiceHome 'KramoService.xml') -Value $ServiceXml -Encoding UTF8
 
-# Explicit .NET enum values and SIDs avoid PowerShell 5.1 string-to-enum overload inference.
-function Invoke-KramoAclStep([string]$Step, [scriptblock]$Action) {
+# Apply and verify ACLs with icacls.exe. This avoids importing
+# Microsoft.PowerShell.Security/Get-Acl and is compatible with Windows PowerShell 5.1.
+function Invoke-KramoIcacls([string]$Step, [string[]]$Arguments, [string[]]$RequiredSids) {
     try {
-        & $Action
-        $SuccessEntry = "[{0}] ACL OK | Step={1}" -f (Get-Date -Format o), $Step
-        try { Add-Content -LiteralPath $ConsoleLog -Value $SuccessEntry -Encoding UTF8 } catch {}
+        $Output = @(& "$env:SystemRoot\System32\icacls.exe" @Arguments 2>&1)
+        $ExitCode = $LASTEXITCODE
+        $OutputText = ($Output | Out-String).Trim()
+        if ($ExitCode -ne 0) {
+            throw ("icacls.exe exited with code {0}: {1}" -f $ExitCode, $OutputText)
+        }
+        foreach ($Sid in $RequiredSids) {
+            if ($OutputText -notmatch [regex]::Escape($Sid)) {
+                # icacls may print a localized account name; query SID-form output
+                # through /findsid to verify the effective ACE independently.
+                $FindOutput = @(& "$env:SystemRoot\System32\icacls.exe" $Arguments[0] /findsid ("*" + $Sid) 2>&1)
+                if ($LASTEXITCODE -ne 0 -or (($FindOutput | Out-String) -notmatch [regex]::Escape($Sid))) {
+                    throw ("Required ACL SID {0} was not confirmed. icacls output: {1}" -f $Sid, (($FindOutput | Out-String).Trim()))
+                }
+            }
+        }
+        $Entry = "[{0}] ACL OK | Step={1} | ExitCode={2} | Output={3}" -f (Get-Date -Format o), $Step, $ExitCode, $OutputText
+        Add-Content -LiteralPath $InstallLog -Value $Entry -Encoding UTF8 -ErrorAction SilentlyContinue
         Write-Host ("ACL OK: " + $Step)
     } catch {
         $Record = $_
-        $Command = if ($Record.InvocationInfo -and $Record.InvocationInfo.Line) { $Record.InvocationInfo.Line.Trim() } else { '<command unavailable>' }
-        $LineNumber = if ($Record.InvocationInfo) { $Record.InvocationInfo.ScriptLineNumber } else { 0 }
-        $Stack = [string]$Record.ScriptStackTrace
-        $Detail = "[{0}] ACL FAILURE | Step={1} | Line={2} | Command={3} | Error={4} | Stack={5}" -f (Get-Date -Format o), $Step, $LineNumber, $Command, $Record.Exception.ToString(), $Stack
-        try { Add-Content -LiteralPath $InstallLog -Value $Detail -Encoding UTF8 } catch {}
-        try { Add-Content -LiteralPath $BootstrapLog -Value $Detail -Encoding UTF8 } catch {}
-        try { Add-Content -LiteralPath $ConsoleLog -Value $Detail -Encoding UTF8 } catch {}
-        throw ("ACL step '{0}' failed at script line {1}: {2}" -f $Step, $LineNumber, $Record.Exception.Message)
+        $Detail = "[{0}] ACL FAILURE | Step={1} | Error={2} | Stack={3}" -f (Get-Date -Format o), $Step, $Record.Exception.ToString(), [string]$Record.ScriptStackTrace
+        Add-Content -LiteralPath $InstallLog -Value $Detail -Encoding UTF8 -ErrorAction SilentlyContinue
+        throw ("ACL step '{0}' failed: {1}" -f $Step, $Record.Exception.Message)
     }
 }
 
-[System.Security.Principal.SecurityIdentifier]$SystemSid = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')
-[System.Security.Principal.SecurityIdentifier]$AdministratorsSid = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-32-544')
-[System.Security.Principal.SecurityIdentifier]$UsersSid = New-Object System.Security.Principal.SecurityIdentifier([System.Security.Principal.WellKnownSidType]::BuiltinUsersSid, $null)
-[System.Security.AccessControl.FileSystemRights]$FullControlRights = [System.Security.AccessControl.FileSystemRights]::FullControl
-[System.Security.AccessControl.FileSystemRights]$ReadRights = [System.Security.AccessControl.FileSystemRights]::Read
-[System.Security.AccessControl.AccessControlType]$AllowAccess = [System.Security.AccessControl.AccessControlType]::Allow
-[System.Security.AccessControl.InheritanceFlags]$DirectoryInheritance = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
-[System.Security.AccessControl.PropagationFlags]$NoPropagation = [System.Security.AccessControl.PropagationFlags]::None
-
-# Avoid importing Microsoft.PowerShell.Security: Windows PowerShell 5.1 may throw duplicate
-# ObjectSecurity type-data members when the module has already been loaded by the installer host.
-function Get-KramoAcl([string]$Path) {
-    if ((Get-Item -LiteralPath $Path -Force -ErrorAction Stop).PSIsContainer) {
-        return [System.IO.Directory]::GetAccessControl($Path)
-    }
-    return [System.IO.File]::GetAccessControl($Path)
-}
-function Set-KramoAcl([string]$Path, [System.Security.AccessControl.FileSystemSecurity]$AclObject) {
-    if ((Get-Item -LiteralPath $Path -Force -ErrorAction Stop).PSIsContainer) {
-        [System.IO.Directory]::SetAccessControl($Path, $AclObject)
-    } else {
-        [System.IO.File]::SetAccessControl($Path, $AclObject)
-    }
-}
-
-function Test-KramoAclEntry([string]$Path, [System.Security.Principal.SecurityIdentifier]$Identity, [System.Security.AccessControl.FileSystemRights]$Rights) {
-    $ReadBack = Get-KramoAcl -Path $Path
-    $Rules = $ReadBack.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])
-    foreach ($Rule in $Rules) {
-        if ($Rule.IdentityReference.Value -eq $Identity.Value -and
-            $Rule.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Allow -and
-            (($Rule.FileSystemRights -band $Rights) -eq $Rights)) {
-            return $true
-        }
-    }
-    return $false
-}
-
-$DataAcl = $null
-Invoke-KramoAclStep 'read ProgramData ACL' { $DataAcl = Get-KramoAcl -Path $Data }
-Invoke-KramoAclStep 'protect ProgramData ACL inheritance' { $DataAcl.SetAccessRuleProtection($true, $false) }
-$SystemDataRule = $null
-Invoke-KramoAclStep 'construct SYSTEM directory rule' {
-    $SystemDataRule = New-Object System.Security.AccessControl.FileSystemAccessRule($SystemSid, $FullControlRights, $DirectoryInheritance, $NoPropagation, $AllowAccess)
-}
-$AdminDataRule = $null
-Invoke-KramoAclStep 'construct Administrators directory rule' {
-    $AdminDataRule = New-Object System.Security.AccessControl.FileSystemAccessRule($AdministratorsSid, $FullControlRights, $DirectoryInheritance, $NoPropagation, $AllowAccess)
-}
-Invoke-KramoAclStep 'apply SYSTEM directory rule' { $DataAcl.SetAccessRule($SystemDataRule) }
-Invoke-KramoAclStep 'apply Administrators directory rule' { $DataAcl.SetAccessRule($AdminDataRule) }
-Invoke-KramoAclStep 'write ProgramData ACL' { Set-KramoAcl -Path $Data -AclObject $DataAcl }
-Invoke-KramoAclStep 'verify ProgramData ACL protection' {
-    $VerifiedDataAcl = Get-KramoAcl -Path $Data
-    if (-not $VerifiedDataAcl.AreAccessRulesProtected) { throw 'ProgramData ACL inheritance is still enabled.' }
-}
-Invoke-KramoAclStep 'verify SYSTEM ProgramData permissions' {
-    if (-not (Test-KramoAclEntry -Path $Data -Identity $SystemSid -Rights $FullControlRights)) { throw 'SYSTEM FullControl ACE is missing on ProgramData.' }
-}
-Invoke-KramoAclStep 'verify Administrators ProgramData permissions' {
-    if (-not (Test-KramoAclEntry -Path $Data -Identity $AdministratorsSid -Rights $FullControlRights)) { throw 'Administrators FullControl ACE is missing on ProgramData.' }
-}
-
-$EnvAcl = $null
-Invoke-KramoAclStep 'read environment-file ACL' { $EnvAcl = Get-KramoAcl -Path $EnvFile }
-Invoke-KramoAclStep 'protect environment-file ACL inheritance' { $EnvAcl.SetAccessRuleProtection($true, $false) }
-$EnvSystemRule = $null
-Invoke-KramoAclStep 'construct SYSTEM environment-file rule' {
-    $EnvSystemRule = New-Object System.Security.AccessControl.FileSystemAccessRule($SystemSid, $FullControlRights, $AllowAccess)
-}
-$EnvAdminRule = $null
-Invoke-KramoAclStep 'construct Administrators environment-file rule' {
-    $EnvAdminRule = New-Object System.Security.AccessControl.FileSystemAccessRule($AdministratorsSid, $FullControlRights, $AllowAccess)
-}
-Invoke-KramoAclStep 'apply SYSTEM environment-file rule' { $EnvAcl.SetAccessRule($EnvSystemRule) }
-Invoke-KramoAclStep 'apply Administrators environment-file rule' { $EnvAcl.SetAccessRule($EnvAdminRule) }
-Invoke-KramoAclStep 'write environment-file ACL' { Set-KramoAcl -Path $EnvFile -AclObject $EnvAcl }
-Invoke-KramoAclStep 'verify environment-file ACL protection' {
-    $VerifiedEnvAcl = Get-KramoAcl -Path $EnvFile
-    if (-not $VerifiedEnvAcl.AreAccessRulesProtected) { throw 'Environment-file ACL inheritance is still enabled.' }
-}
-Invoke-KramoAclStep 'verify SYSTEM environment-file permissions' {
-    if (-not (Test-KramoAclEntry -Path $EnvFile -Identity $SystemSid -Rights $FullControlRights)) { throw 'SYSTEM FullControl ACE is missing on environment file.' }
-}
-Invoke-KramoAclStep 'verify Administrators environment-file permissions' {
-    if (-not (Test-KramoAclEntry -Path $EnvFile -Identity $AdministratorsSid -Rights $FullControlRights)) { throw 'Administrators FullControl ACE is missing on environment file.' }
-}
-
-$ConfigAcl = $null
-Invoke-KramoAclStep 'read updater-config ACL' { $ConfigAcl = Get-KramoAcl -Path $UpdateConfig }
-$UsersReadRule = $null
-Invoke-KramoAclStep 'construct Builtin Users updater-config read rule' {
-    $UsersReadRule = New-Object System.Security.AccessControl.FileSystemAccessRule($UsersSid, $ReadRights, $AllowAccess)
-}
-Invoke-KramoAclStep 'apply Builtin Users updater-config read rule' { $ConfigAcl.SetAccessRule($UsersReadRule) }
-Invoke-KramoAclStep 'write updater-config ACL' { Set-KramoAcl -Path $UpdateConfig -AclObject $ConfigAcl }
-Invoke-KramoAclStep 'verify Builtin Users updater-config read permissions' {
-    if (-not (Test-KramoAclEntry -Path $UpdateConfig -Identity $UsersSid -Rights $ReadRights)) { throw 'Builtin Users Read ACE is missing on updater config.' }
-}
+$Icacls = Join-Path $env:SystemRoot 'System32\icacls.exe'
+if (-not (Test-Path -LiteralPath $Icacls)) { throw 'Windows icacls.exe was not found.' }
+Invoke-KramoIcacls 'protect ProgramData and grant SYSTEM/Administrators' @(
+    $Data, '/inheritance:r', '/grant:r',
+    '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F'
+) @('S-1-5-18', 'S-1-5-32-544')
+Invoke-KramoIcacls 'protect environment file and grant SYSTEM/Administrators' @(
+    $EnvFile, '/inheritance:r', '/grant:r',
+    '*S-1-5-18:F', '*S-1-5-32-544:F'
+) @('S-1-5-18', 'S-1-5-32-544')
+Invoke-KramoIcacls 'grant Builtin Users read access to updater config' @(
+    $UpdateConfig, '/grant', '*S-1-5-32-545:R'
+) @('S-1-5-32-545')
 
 $ExistingService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($ExistingService) {
@@ -575,5 +493,4 @@ if (Test-Path -LiteralPath $PreviousServiceConfig) {
     Remove-Item -LiteralPath $PreviousServiceConfig -Force
 }
 Write-Progress -Activity 'Встановлення Kramo CRM' -Completed
-Stop-Transcript | Out-Null
 Write-Host 'Kramo installed. Service health check passed; SQLite pre-migration backup retained in ProgramData\\Kramo\\backups.'
