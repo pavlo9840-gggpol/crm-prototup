@@ -38,6 +38,8 @@ else:
 INSTALLED_APPS = [
     "django.contrib.admin", "django.contrib.auth", "django.contrib.contenttypes",
     "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
+    "django_otp",
+    "django_otp.plugins.otp_totp",
     "core",
 ]
 MIDDLEWARE = [
@@ -47,6 +49,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django_otp.middleware.OTPMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "core.tenant_context.InstallationSetupMiddleware",
     "core.tenant_context.CompanyContextMiddleware",
@@ -121,6 +124,7 @@ LICENSE_ENFORCEMENT_ENABLED = os.environ.get(
 ) == "1"
 KRAMO_LICENSE_PUBLISHER_ENABLED = os.environ.get("KRAMO_LICENSE_PUBLISHER_ENABLED", "0") == "1"
 KRAMO_LICENSE_PRIVATE_KEY_FILE = os.environ.get("KRAMO_LICENSE_PRIVATE_KEY_FILE", "")
+KRAMO_PAYMENT_WEBHOOK_SECRET = os.environ.get("KRAMO_PAYMENT_WEBHOOK_SECRET", "")
 
 CSRF_TRUSTED_ORIGINS = [
     origin.strip()

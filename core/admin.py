@@ -38,6 +38,28 @@ for model in (m.Category, m.Supplier, m.Customer, m.Shift):
     admin.site.register(model)
 
 
+@admin.register(m.PublicPage)
+class PublicPageAdmin(admin.ModelAdmin):
+    list_display = ("title", "slug", "is_published", "sort_order", "updated_at")
+    list_editable = ("is_published", "sort_order")
+    search_fields = ("title", "slug", "summary")
+    prepopulated_fields = {"slug": ("title",)}
+
+
+@admin.register(m.PublicPlan)
+class PublicPlanAdmin(admin.ModelAdmin):
+    list_display = ("name", "code", "price_monthly", "price_yearly", "is_available", "sort_order")
+    list_editable = ("price_monthly", "price_yearly", "is_available", "sort_order")
+
+
+@admin.register(m.PaymentRecord)
+class PaymentRecordAdmin(admin.ModelAdmin):
+    list_display = ("provider", "external_id", "customer_name", "amount", "currency", "status", "created_at")
+    list_filter = ("provider", "status", "currency")
+    search_fields = ("external_id", "license_id", "customer_name")
+    readonly_fields = tuple(field.name for field in m.PaymentRecord._meta.fields)
+
+
 @admin.register(m.PrintTemplate)
 class PrintTemplateAdmin(admin.ModelAdmin):
     list_display = ("name", "doc_type", "is_builtin", "is_default", "updated_at")
