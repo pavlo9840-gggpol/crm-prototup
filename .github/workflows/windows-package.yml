@@ -190,6 +190,7 @@ jobs:
           try {
             & $PowerShell -NoProfile -ExecutionPolicy Bypass -File $InstallScript
             $FailureExitCode = $LASTEXITCODE
+            $global:LASTEXITCODE = 0
             if ($FailureExitCode -eq 0) { throw 'Injected installer failure unexpectedly returned success.' }
           } finally {
             [System.IO.File]::WriteAllText($InstallScript, $OriginalScript, $Utf8Bom)

@@ -283,7 +283,22 @@ Write-Host '[3/6] Підготовка служби Windows, параметрі�
 $ServiceTemplate = Join-Path $Root 'KramoService.xml'
 if (-not (Test-Path $ServiceTemplate)) { throw 'WinSW service configuration is missing.' }
 New-Item -ItemType Directory -Force -Path $ServiceHome | Out-Null
-Copy-Item -LiteralPath (Join-Path $Root 'KramoService.exe') -Destination $ServiceExe -Force
+function Copy-KramoServiceExecutable {
+    $Source = Join-Path $Root 'KramoService.exe'
+    $LastError = $null
+    for ($Attempt = 1; $Attempt -le 10; $Attempt++) {
+        try {
+            Copy-Item -LiteralPath $Source -Destination $ServiceExe -Force -ErrorAction Stop
+            Add-Content -LiteralPath $InstallLog -Value ("[{0}] Replaced WinSW executable on attempt {1}." -f (Get-Date -Format o), $Attempt) -Encoding UTF8 -ErrorAction SilentlyContinue
+            return
+        } catch {
+            $LastError = $_
+            Start-Sleep -Seconds 1
+        }
+    }
+    throw "Could not replace KramoService.exe after WinSW uninstall and 10 retries: $($LastError.Exception.Message)"
+}
+Copy-KramoServiceExecutable
 $ServiceXml = Get-Content -Raw -Path $ServiceTemplate
 $Replacements = @{
     '__LICENSE_PUBLIC_KEY__' = $LicensePublicKey
