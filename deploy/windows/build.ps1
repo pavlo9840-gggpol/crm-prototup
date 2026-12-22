@@ -60,6 +60,18 @@ Copy-Item (Join-Path $RepoRoot 'deploy\windows\uninstall.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\diagnose.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\update.ps1') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\configure-lan-firewall.ps1') $Stage
+# Windows PowerShell 5.1 treats UTF-8 scripts without BOM as ANSI; normalize staged PowerShell payload to UTF-8 BOM.
+$PowerShellPayload = @('install.ps1', 'install-bootstrap.ps1', 'uninstall.ps1', 'diagnose.ps1', 'update.ps1', 'configure-lan-firewall.ps1')
+$Utf8Bom = New-Object System.Text.UTF8Encoding($true)
+foreach ($ScriptName in $PowerShellPayload) {
+    $ScriptPath = Join-Path $Stage $ScriptName
+    $ScriptText = [System.IO.File]::ReadAllText($ScriptPath, [System.Text.Encoding]::UTF8)
+    [System.IO.File]::WriteAllText($ScriptPath, $ScriptText, $Utf8Bom)
+    $Bytes = [System.IO.File]::ReadAllBytes($ScriptPath)
+    if ($Bytes.Length -lt 3 -or $Bytes[0] -ne 0xEF -or $Bytes[1] -ne 0xBB -or $Bytes[2] -ne 0xBF) {
+        throw "PowerShell payload encoding preflight failed: UTF-8 BOM missing for $ScriptName"
+    }
+}
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\Caddyfile.lan.example') $Stage
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\update-config.json') $Stage
 @{ public_key = $LicensePublicKey; beta_token = $BetaLicenseToken } | ConvertTo-Json | Set-Content -Path (Join-Path $Stage 'license-config.json') -Encoding ASCII
