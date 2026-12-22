@@ -44,6 +44,19 @@ function Write-KramoInstallFailure([string]$Message) {
     $Entry = "[{0}] INSTALL FAILURE: {1}" -f (Get-Date -Format o), $Message
     Write-Host $Entry -ForegroundColor Red
 }
+function Start-KramoServiceWithTimeout {
+    $Service = Get-Service -Name $ServiceName -ErrorAction Stop
+    if ($Service.Status -ne 'Running') {
+        $ScExe = Join-Path $env:SystemRoot 'System32\sc.exe'
+        $Output = @(& $ScExe start $ServiceName 2>&1)
+        $ExitCode = $LASTEXITCODE
+        $Service = Get-Service -Name $ServiceName -ErrorAction Stop
+        if ($ExitCode -ne 0 -and $Service.Status -ne 'Running') {
+            throw ("sc.exe start failed with exit code {0}: {1}" -f $ExitCode, ($Output | Out-String).Trim())
+        }
+    }
+    $Service.WaitForStatus('Running', [TimeSpan]::FromSeconds(45))
+}
 Write-Host '============================================================'
 Write-Host 'KRAMO CRM | ІНСТАЛЯЦІЯ ТА ПЕРЕВІРКА СЛУЖБИ'
 Write-Host ("Журнал: " + $InstallLog)
@@ -98,7 +111,7 @@ trap {
                     if ($LASTEXITCODE -ne 0) { throw "Previous service registration failed with exit code $LASTEXITCODE." }
                 } finally { Pop-Location }
             }
-            Start-Service -Name $ServiceName -ErrorAction Stop
+            Start-KramoServiceWithTimeout
             Write-Host 'Previous Kramo service configuration restored and service restarted.' -ForegroundColor Yellow
         } catch {
             Write-Host ("Service rollback failed. Previous config: " + $PreviousServiceConfig + ". " + $_.Exception.Message) -ForegroundColor Red
@@ -490,8 +503,7 @@ try {
 
 try {
     Add-Content -LiteralPath $ServiceInstallLog -Value ("[{0}] Starting service {1}." -f (Get-Date -Format o), $ServiceName) -Encoding UTF8
-    Start-Service -Name $ServiceName -ErrorAction Stop
-    (Get-Service -Name $ServiceName -ErrorAction Stop).WaitForStatus('Running', [TimeSpan]::FromSeconds(45))
+    Start-KramoServiceWithTimeout
     $RunningService = Get-CimInstance -ClassName Win32_Service -Filter ("Name='{0}'" -f $ServiceName) -ErrorAction Stop
     Add-Content -LiteralPath $ServiceInstallLog -Value ("[{0}] SCM state={1}; StartName={2}; ProcessId={3}" -f (Get-Date -Format o), $RunningService.State, $RunningService.StartName, $RunningService.ProcessId) -Encoding UTF8
 } catch {
