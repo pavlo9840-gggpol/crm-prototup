@@ -63,7 +63,7 @@ jobs:
           $PowerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
           function Show-KramoInstallDiagnostics {
             $DiagnosticDirs = @((Join-Path $env:ProgramData 'Kramo\logs'), (Join-Path $env:TEMP 'Kramo-install-diagnostics'))
-            $DiagnosticFiles = @('install-bootstrap.log', 'install-console.log', 'install-stderr.log', 'install.log', 'service-install.log', 'preinstall-service-stop.log')
+            $DiagnosticFiles = @('install-launch.log', 'install-bootstrap.log', 'install-console.log', 'install-stderr.log', 'install.log', 'service-install.log', 'preinstall-service-stop.log')
             foreach ($Directory in $DiagnosticDirs) {
               if (Test-Path -LiteralPath $Directory) {
                 Write-Host "Kramo diagnostic directory: $Directory"
