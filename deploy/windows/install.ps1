@@ -283,6 +283,14 @@ if (-not (Test-Path $ServiceTemplate)) { throw 'WinSW service configuration is m
 New-Item -ItemType Directory -Force -Path $ServiceHome | Out-Null
 function Copy-KramoServiceExecutable {
     $Source = Join-Path $Root 'KramoService.exe'
+    if (Test-Path -LiteralPath $ServiceExe) {
+        $SourceHash = (Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash
+        $InstalledHash = (Get-FileHash -LiteralPath $ServiceExe -Algorithm SHA256).Hash
+        if ($SourceHash -eq $InstalledHash) {
+            Add-Content -LiteralPath $InstallLog -Value ("[{0}] Existing WinSW executable is identical; skipped replacement." -f (Get-Date -Format o)) -Encoding UTF8 -ErrorAction SilentlyContinue
+            return
+        }
+    }
     $LastError = $null
     for ($Attempt = 1; $Attempt -le 10; $Attempt++) {
         try {
@@ -296,7 +304,6 @@ function Copy-KramoServiceExecutable {
     }
     throw "Could not replace KramoService.exe after WinSW uninstall and 10 retries: $($LastError.Exception.Message)"
 }
-Copy-KramoServiceExecutable
 $ServiceXml = Get-Content -Raw -Path $ServiceTemplate
 $Replacements = @{
     '__LICENSE_PUBLIC_KEY__' = $LicensePublicKey
@@ -389,6 +396,7 @@ if ($ExistingService) {
         if ($LASTEXITCODE -ne 0) { throw "Could not remove previous service wrapper (exit $LASTEXITCODE)." }
     } finally { Pop-Location }
 }
+Copy-KramoServiceExecutable
 
 Write-Progress -Activity 'Встановлення Kramo CRM' -Status 'Реєстрація локальної служби' -PercentComplete 60
 Write-Host '[4/6] Реєстрація локальної служби KramoLocalCRM...'
