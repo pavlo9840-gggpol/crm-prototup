@@ -185,13 +185,14 @@ jobs:
           $AnchorIndex = $OriginalScript.LastIndexOf($Anchor)
           if ($AnchorIndex -lt 0) { throw 'Could not locate the post-migration failure injection point.' }
           $InjectedScript = $OriginalScript.Insert($AnchorIndex, "throw 'CI injected failure after database migration.';" + [Environment]::NewLine + '    ')
-          [System.IO.File]::WriteAllText($InstallScript, $InjectedScript, [System.Text.UTF8Encoding]::new($false))
+          $Utf8Bom = [System.Text.UTF8Encoding]::new($true)
+          [System.IO.File]::WriteAllText($InstallScript, $InjectedScript, $Utf8Bom)
           try {
             & $PowerShell -NoProfile -ExecutionPolicy Bypass -File $InstallScript
             $FailureExitCode = $LASTEXITCODE
             if ($FailureExitCode -eq 0) { throw 'Injected installer failure unexpectedly returned success.' }
           } finally {
-            [System.IO.File]::WriteAllText($InstallScript, $OriginalScript, [System.Text.UTF8Encoding]::new($false))
+            [System.IO.File]::WriteAllText($InstallScript, $OriginalScript, $Utf8Bom)
           }
           if (-not (Test-Path -LiteralPath $Marker)) { throw 'Failure rollback removed persistent customer data.' }
           Assert-KramoHealthy
