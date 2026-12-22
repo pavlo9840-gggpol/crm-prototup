@@ -42,9 +42,7 @@ try {
 }
 function Write-KramoInstallFailure([string]$Message) {
     $Entry = "[{0}] INSTALL FAILURE: {1}" -f (Get-Date -Format o), $Message
-    try { Add-Content -LiteralPath $InstallLog -Value $Entry -Encoding UTF8 -ErrorAction Stop } catch { }
-    # Console and bootstrap logs are owned by Start-Process redirection and the
-    # bootstrap parent respectively; never append to either from this child.
+    Write-Host $Entry -ForegroundColor Red
 }
 Write-Host '============================================================'
 Write-Host 'KRAMO CRM | ІНСТАЛЯЦІЯ ТА ПЕРЕВІРКА СЛУЖБИ'
