@@ -347,8 +347,24 @@ function Invoke-KramoAclStep([string]$Step, [scriptblock]$Action) {
 [System.Security.AccessControl.InheritanceFlags]$DirectoryInheritance = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
 [System.Security.AccessControl.PropagationFlags]$NoPropagation = [System.Security.AccessControl.PropagationFlags]::None
 
+# Avoid importing Microsoft.PowerShell.Security: Windows PowerShell 5.1 may throw duplicate
+# ObjectSecurity type-data members when the module has already been loaded by the installer host.
+function Get-KramoAcl([string]$Path) {
+    if ((Get-Item -LiteralPath $Path -Force -ErrorAction Stop).PSIsContainer) {
+        return [System.IO.Directory]::GetAccessControl($Path)
+    }
+    return [System.IO.File]::GetAccessControl($Path)
+}
+function Set-KramoAcl([string]$Path, [System.Security.AccessControl.FileSystemSecurity]$AclObject) {
+    if ((Get-Item -LiteralPath $Path -Force -ErrorAction Stop).PSIsContainer) {
+        [System.IO.Directory]::SetAccessControl($Path, $AclObject)
+    } else {
+        [System.IO.File]::SetAccessControl($Path, $AclObject)
+    }
+}
+
 function Test-KramoAclEntry([string]$Path, [System.Security.Principal.SecurityIdentifier]$Identity, [System.Security.AccessControl.FileSystemRights]$Rights) {
-    $ReadBack = Get-Acl -LiteralPath $Path -ErrorAction Stop
+    $ReadBack = Get-KramoAcl -Path $Path
     $Rules = $ReadBack.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])
     foreach ($Rule in $Rules) {
         if ($Rule.IdentityReference.Value -eq $Identity.Value -and
@@ -361,7 +377,7 @@ function Test-KramoAclEntry([string]$Path, [System.Security.Principal.SecurityId
 }
 
 $DataAcl = $null
-Invoke-KramoAclStep 'read ProgramData ACL' { $DataAcl = Get-Acl -LiteralPath $Data -ErrorAction Stop }
+Invoke-KramoAclStep 'read ProgramData ACL' { $DataAcl = Get-KramoAcl -Path $Data }
 Invoke-KramoAclStep 'protect ProgramData ACL inheritance' { $DataAcl.SetAccessRuleProtection($true, $false) }
 $SystemDataRule = $null
 Invoke-KramoAclStep 'construct SYSTEM directory rule' {
@@ -373,9 +389,9 @@ Invoke-KramoAclStep 'construct Administrators directory rule' {
 }
 Invoke-KramoAclStep 'apply SYSTEM directory rule' { $DataAcl.SetAccessRule($SystemDataRule) }
 Invoke-KramoAclStep 'apply Administrators directory rule' { $DataAcl.SetAccessRule($AdminDataRule) }
-Invoke-KramoAclStep 'write ProgramData ACL' { Set-Acl -LiteralPath $Data -AclObject $DataAcl -ErrorAction Stop }
+Invoke-KramoAclStep 'write ProgramData ACL' { Set-KramoAcl -Path $Data -AclObject $DataAcl }
 Invoke-KramoAclStep 'verify ProgramData ACL protection' {
-    $VerifiedDataAcl = Get-Acl -LiteralPath $Data -ErrorAction Stop
+    $VerifiedDataAcl = Get-KramoAcl -Path $Data
     if (-not $VerifiedDataAcl.AreAccessRulesProtected) { throw 'ProgramData ACL inheritance is still enabled.' }
 }
 Invoke-KramoAclStep 'verify SYSTEM ProgramData permissions' {
@@ -386,7 +402,7 @@ Invoke-KramoAclStep 'verify Administrators ProgramData permissions' {
 }
 
 $EnvAcl = $null
-Invoke-KramoAclStep 'read environment-file ACL' { $EnvAcl = Get-Acl -LiteralPath $EnvFile -ErrorAction Stop }
+Invoke-KramoAclStep 'read environment-file ACL' { $EnvAcl = Get-KramoAcl -Path $EnvFile }
 Invoke-KramoAclStep 'protect environment-file ACL inheritance' { $EnvAcl.SetAccessRuleProtection($true, $false) }
 $EnvSystemRule = $null
 Invoke-KramoAclStep 'construct SYSTEM environment-file rule' {
@@ -398,9 +414,9 @@ Invoke-KramoAclStep 'construct Administrators environment-file rule' {
 }
 Invoke-KramoAclStep 'apply SYSTEM environment-file rule' { $EnvAcl.SetAccessRule($EnvSystemRule) }
 Invoke-KramoAclStep 'apply Administrators environment-file rule' { $EnvAcl.SetAccessRule($EnvAdminRule) }
-Invoke-KramoAclStep 'write environment-file ACL' { Set-Acl -LiteralPath $EnvFile -AclObject $EnvAcl -ErrorAction Stop }
+Invoke-KramoAclStep 'write environment-file ACL' { Set-KramoAcl -Path $EnvFile -AclObject $EnvAcl }
 Invoke-KramoAclStep 'verify environment-file ACL protection' {
-    $VerifiedEnvAcl = Get-Acl -LiteralPath $EnvFile -ErrorAction Stop
+    $VerifiedEnvAcl = Get-KramoAcl -Path $EnvFile
     if (-not $VerifiedEnvAcl.AreAccessRulesProtected) { throw 'Environment-file ACL inheritance is still enabled.' }
 }
 Invoke-KramoAclStep 'verify SYSTEM environment-file permissions' {
@@ -411,13 +427,13 @@ Invoke-KramoAclStep 'verify Administrators environment-file permissions' {
 }
 
 $ConfigAcl = $null
-Invoke-KramoAclStep 'read updater-config ACL' { $ConfigAcl = Get-Acl -LiteralPath $UpdateConfig -ErrorAction Stop }
+Invoke-KramoAclStep 'read updater-config ACL' { $ConfigAcl = Get-KramoAcl -Path $UpdateConfig }
 $UsersReadRule = $null
 Invoke-KramoAclStep 'construct Builtin Users updater-config read rule' {
     $UsersReadRule = New-Object System.Security.AccessControl.FileSystemAccessRule($UsersSid, $ReadRights, $AllowAccess)
 }
 Invoke-KramoAclStep 'apply Builtin Users updater-config read rule' { $ConfigAcl.SetAccessRule($UsersReadRule) }
-Invoke-KramoAclStep 'write updater-config ACL' { Set-Acl -LiteralPath $UpdateConfig -AclObject $ConfigAcl -ErrorAction Stop }
+Invoke-KramoAclStep 'write updater-config ACL' { Set-KramoAcl -Path $UpdateConfig -AclObject $ConfigAcl }
 Invoke-KramoAclStep 'verify Builtin Users updater-config read permissions' {
     if (-not (Test-KramoAclEntry -Path $UpdateConfig -Identity $UsersSid -Rights $ReadRights)) { throw 'Builtin Users Read ACE is missing on updater config.' }
 }
