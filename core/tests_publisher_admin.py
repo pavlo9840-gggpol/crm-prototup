@@ -15,8 +15,8 @@ class PublisherAdminAccessTests(SimpleTestCase):
     def setUp(self):
         self.factory = RequestFactory()
         self.model_admin = PublisherLicenseAdmin(PublisherLicense, publisher_admin_site)
-        self.superuser = SimpleNamespace(is_active=True, is_superuser=True, has_perm=lambda *args: True)
-        self.staff_user = SimpleNamespace(is_active=True, is_superuser=False, has_perm=lambda *args: True)
+        self.superuser = SimpleNamespace(is_active=True, is_superuser=True, is_verified=lambda: True, has_perm=lambda *args: True)
+        self.staff_user = SimpleNamespace(is_active=True, is_superuser=False, is_verified=lambda: True, has_perm=lambda *args: True)
 
     def request(self, user):
         request = self.factory.get("/publisher/")
@@ -67,6 +67,8 @@ class PublisherLicenseFormValidationTests(SimpleTestCase):
             "customer_name": "Бета-магазин",
             "installation_id": str(uuid.uuid4()),
             "plan": "start",
+            "license_type": "standard",
+            "trial_days": "0",
             "expires_at": (timezone.now() + timedelta(days=30)).isoformat(),
             "max_users": "2",
             "max_workstations": "1",
@@ -96,3 +98,12 @@ class PublisherLicenseFormValidationTests(SimpleTestCase):
             self.assertTrue(form.is_valid(), form.errors)
         issuer.assert_called_once()
         self.assertEqual(form._issued_token, "signed-test-token")
+
+    def test_beta_form_requires_exactly_twenty_days(self):
+        form = PublisherLicenseForm(data=self.form_data(
+            license_type="beta_trial",
+            trial_days="21",
+        ))
+        with patch("core.publisher_admin.issue_license_token", return_value="signed-beta-token"):
+            self.assertFalse(form.is_valid())
+        self.assertIn("trial_days", form.errors)

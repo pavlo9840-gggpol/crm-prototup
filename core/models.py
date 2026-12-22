@@ -1480,6 +1480,78 @@ def default_publisher_license_expiry():
     return timezone.now() + timedelta(days=30)
 
 
+class PublicPage(models.Model):
+    """Editable public-website content for the separate Kramo marketing host."""
+    slug = models.SlugField("Адреса", unique=True)
+    title = models.CharField("Заголовок", max_length=200)
+    summary = models.TextField("Короткий опис", blank=True)
+    content = models.TextField("Контент", blank=True)
+    is_published = models.BooleanField("Опубліковано", default=True)
+    sort_order = models.PositiveSmallIntegerField("Порядок", default=0)
+    updated_at = models.DateTimeField("Оновлено", auto_now=True)
+
+    class Meta:
+        ordering = ("sort_order", "slug")
+        verbose_name = "Публічна сторінка"
+        verbose_name_plural = "Публічні сторінки"
+
+    def __str__(self):
+        return self.title
+
+
+class PublicPlan(models.Model):
+    name = models.CharField("Назва тарифу", max_length=50)
+    code = models.CharField("Код", max_length=20, unique=True)
+    price_monthly = models.PositiveIntegerField("Ціна за місяць, грн", null=True, blank=True)
+    price_yearly = models.PositiveIntegerField("Ціна за рік, грн", null=True, blank=True)
+    features = models.JSONField("Функції", default=list, blank=True)
+    max_users = models.PositiveIntegerField("Максимум користувачів", default=1)
+    max_workstations = models.PositiveIntegerField("Максимум робочих місць", default=1)
+    is_available = models.BooleanField("Доступний для продажу", default=True)
+    sort_order = models.PositiveSmallIntegerField("Порядок", default=0)
+
+    class Meta:
+        ordering = ("sort_order", "name")
+        verbose_name = "Публічний тариф"
+        verbose_name_plural = "Публічні тарифи"
+
+    def __str__(self):
+        return self.name
+
+
+class PaymentRecord(models.Model):
+    STATUSES = [
+        ("pending", "Очікує"),
+        ("paid", "Оплачено"),
+        ("failed", "Неуспішно"),
+        ("refunded", "Повернено"),
+    ]
+    provider = models.CharField("Платіжний провайдер", max_length=50)
+    external_id = models.CharField("ID транзакції провайдера", max_length=150)
+    license_id = models.CharField("ID ліцензії", max_length=80, blank=True)
+    customer_name = models.CharField("Клієнт", max_length=200, blank=True)
+    amount = models.DecimalField("Сума", max_digits=12, decimal_places=2)
+    currency = models.CharField("Валюта", max_length=10, default="UAH")
+    status = models.CharField("Статус", max_length=20, choices=STATUSES, default="pending")
+    payload_hash = models.CharField("SHA-256 повідомлення", max_length=64)
+    processed_at = models.DateTimeField("Оброблено", null=True, blank=True)
+    created_at = models.DateTimeField("Створено", auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=("provider", "external_id"),
+                name="uniq_kramo_payment_provider_external_id",
+            )
+        ]
+        ordering = ("-created_at",)
+        verbose_name = "Платіж"
+        verbose_name_plural = "Платежі"
+
+    def __str__(self):
+        return f"{self.provider} · {self.external_id} · {self.amount} {self.currency}"
+
+
 class PublisherLicense(models.Model):
     """Publisher-side issuance ledger; never populated by customer installations."""
     PLANS = [
@@ -1487,11 +1559,26 @@ class PublisherLicense(models.Model):
         ("pro", "PRO"),
         ("business", "BUSINESS"),
     ]
+    LICENSE_TYPES = [
+        ("standard", "Платна / комерційна"),
+        ("beta_trial", "Бета-тест на 20 днів"),
+    ]
+    STATUSES = [
+        ("issued", "Видана"),
+        ("active", "Активована"),
+        ("expired", "Завершена"),
+        ("suspended", "Призупинена"),
+        ("revoked", "Відкликана"),
+    ]
 
     license_id = models.UUIDField("ID ліцензії", default=uuid.uuid4, unique=True, editable=False)
     customer_name = models.CharField("Назва клієнта", max_length=200)
     installation_id = models.UUIDField("Код інсталяції")
     plan = models.CharField("Тариф", max_length=20, choices=PLANS, default="start")
+    license_type = models.CharField("Тип ліцензії", max_length=20, choices=LICENSE_TYPES, default="standard")
+    trial_days = models.PositiveSmallIntegerField("Тривалість тесту", default=0)
+    status = models.CharField("Статус", max_length=20, choices=STATUSES, default="issued")
+    first_activated_at = models.DateTimeField("Перша активація", null=True, blank=True)
     issued_at = models.DateTimeField("Видано", default=timezone.now, editable=False)
     expires_at = models.DateTimeField("Діє до", default=default_publisher_license_expiry)
     max_users = models.PositiveIntegerField("Максимум користувачів", default=2)
@@ -1523,6 +1610,8 @@ class LicenseActivation(models.Model):
     token = models.TextField("Підписаний ліцензійний ключ")
     license_id = models.CharField("ID ліцензії", max_length=80, unique=True)
     plan = models.CharField("Тариф", max_length=20, choices=PLANS)
+    license_type = models.CharField("Тип ліцензії", max_length=20, default="standard")
+    trial_days = models.PositiveSmallIntegerField("Тривалість тесту", default=0)
     issued_at = models.DateTimeField("Видано")
     expires_at = models.DateTimeField("Діє до", null=True, blank=True)
     max_users = models.PositiveIntegerField("Максимум користувачів", default=1)

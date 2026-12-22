@@ -24,7 +24,7 @@ class PublisherLicenseForm(forms.ModelForm):
     class Meta:
         model = PublisherLicense
         fields = (
-            "customer_name", "installation_id", "plan", "expires_at",
+            "customer_name", "installation_id", "plan", "license_type", "trial_days", "expires_at",
             "max_users", "max_workstations", "features", "notes",
         )
 
@@ -41,8 +41,13 @@ class PublisherLicenseForm(forms.ModelForm):
                 value = cleaned.get(field)
                 if value is not None and value > limits[field]:
                     self.add_error(field, f"Ліміт тарифу {plan.upper()} — {limits[field]}.")
+        license_type = cleaned.get("license_type")
+        trial_days = cleaned.get("trial_days")
+        if license_type == "beta_trial":
+            if trial_days != 20:
+                self.add_error("trial_days", "Бета-тест Kramo триває рівно 20 днів.")
         expires_at = cleaned.get("expires_at")
-        if expires_at:
+        if license_type != "beta_trial" and expires_at:
             if expires_at <= timezone.now():
                 self.add_error("expires_at", "Дата завершення має бути в майбутньому.")
             elif expires_at > timezone.now() + timedelta(days=3650):
@@ -57,6 +62,8 @@ class PublisherLicenseForm(forms.ModelForm):
                 max_users=cleaned.get("max_users"),
                 max_workstations=cleaned.get("max_workstations"),
                 features=cleaned.get("features") or [],
+                license_type=license_type,
+                trial_days=trial_days,
             )
             try:
                 self._issued_token = issue_license_token(candidate)
@@ -68,15 +75,16 @@ class PublisherLicenseForm(forms.ModelForm):
 class PublisherLicenseAdmin(admin.ModelAdmin):
     form = PublisherLicenseForm
     list_display = (
-        "customer_name", "license_id", "plan", "expires_at",
-        "max_users", "max_workstations", "created_at",
+        "customer_name", "license_id", "plan", "license_type", "status",
+        "expires_at", "max_users", "max_workstations", "created_at",
     )
-    list_filter = ("plan", "expires_at")
+    list_filter = ("plan", "license_type", "status", "expires_at")
     search_fields = ("customer_name", "license_id", "installation_id")
     ordering = ("-created_at",)
     date_hierarchy = "created_at"
     fields = (
-        "customer_name", "installation_id", "plan", "expires_at",
+        "customer_name", "installation_id", "plan", "license_type", "trial_days",
+        "status", "first_activated_at", "expires_at",
         "max_users", "max_workstations", "features", "notes",
         "license_id", "issued_at", "created_by", "created_at", "token",
     )
@@ -133,6 +141,7 @@ class KramoPublisherAdminSite(AdminSite):
             settings.KRAMO_LICENSE_PUBLISHER_ENABLED
             and request.user.is_active
             and request.user.is_superuser
+            and getattr(request.user, "is_verified", lambda: False)()
         )
 
 

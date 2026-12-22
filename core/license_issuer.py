@@ -117,11 +117,19 @@ def issue_license_token(record):
         "customer": record.customer_name.strip()[:200],
         "plan": record.plan,
         "issued_at": now.isoformat(),
-        "expires_at": record.expires_at.isoformat(),
         "max_users": record.max_users,
         "max_workstations": record.max_workstations,
         "features": sorted(set(features)),
     }
+    license_type = getattr(record, "license_type", "standard")
+    trial_days = getattr(record, "trial_days", None)
+    if license_type == "beta_trial":
+        if type(trial_days) is not int or trial_days != 20:
+            raise LicenseIssuanceError("Бета-ліцензія Kramo повинна діяти рівно 20 днів.")
+        claims["license_type"] = "beta_trial"
+        claims["trial_days"] = 20
+    else:
+        claims["expires_at"] = record.expires_at.isoformat()
     payload = json.dumps(claims, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     signature = _load_signing_key().sign(payload)
     return "AZ1." + _b64(payload) + "." + _b64(signature)

@@ -182,7 +182,7 @@ class LocalLicenseEnforcementTests(TestCase):
         self.assertContains(service_module, "Модуль СТО", status_code=403)
 
     def test_workshop_module_stays_disabled_even_with_signed_addon(self):
-        self.activate("business", max_users=20, max_workstations=10, features=["service_workshop"])
+        self.activate("business", max_users=5, max_workstations=3, features=["service_workshop"])
         client = Client()
         client.force_login(self.user)
         response = client.get("/service/")

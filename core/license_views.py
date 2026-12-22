@@ -63,6 +63,8 @@ def activate_license(request):
                     "issued_at": claims["issued_at"],
                     "expires_at": expires_at,
                     "activated_at": activated_at,
+                    "license_type": "beta_trial" if trial_days else "standard",
+                    "trial_days": trial_days or 0,
                     "max_users": claims["max_users"],
                     "max_workstations": claims["max_workstations"],
                     "features": claims["features"],

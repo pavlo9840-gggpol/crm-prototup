@@ -1,8 +1,8 @@
 """Central license plan matrix and route-to-feature mapping for AutoZapaz."""
 PLAN_LIMITS = {
     "start": {"max_users": 2, "max_workstations": 1},
-    "pro": {"max_users": 5, "max_workstations": 3},
-    "business": {"max_users": 20, "max_workstations": 10},
+    "business": {"max_users": 5, "max_workstations": 3},
+    "pro": {"max_users": 15, "max_workstations": 10},
 }
 PRO_FEATURES = frozenset({
     "supplier_api", "supplier_prices", "vehicle_catalogue", "crossrefs",
