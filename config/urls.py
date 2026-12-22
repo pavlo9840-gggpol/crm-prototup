@@ -10,7 +10,11 @@ def serve_local_media(request, path):
     return serve(request, path, document_root=settings.MEDIA_ROOT, show_indexes=False)
 
 
-urlpatterns = [path("publisher/", publisher_admin_site.urls), path("admin/", admin.site.urls), path("", include("core.urls"))]
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("", include("core.urls")),
+    path("publisher/", publisher_admin_site.urls),
+]
 
 # AutoZapaz is a local desktop/server application. Waitress is bound to loopback
 # by default; serve uploaded shop media explicitly even when DEBUG=False.

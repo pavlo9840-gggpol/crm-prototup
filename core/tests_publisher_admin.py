@@ -6,6 +6,7 @@ import uuid
 
 from django.test import RequestFactory, SimpleTestCase, override_settings
 from django.utils import timezone
+from django.urls import resolve
 
 from core.models import PublisherLicense
 from core.publisher_admin import PublisherLicenseAdmin, PublisherLicenseForm, publisher_admin_site
@@ -35,6 +36,10 @@ class PublisherAdminAccessTests(SimpleTestCase):
         self.assertFalse(publisher_admin_site.has_permission(self.request(self.staff_user)))
         inactive = SimpleNamespace(is_active=False, is_superuser=True)
         self.assertFalse(publisher_admin_site.has_permission(self.request(inactive)))
+
+    def test_publisher_totp_route_is_not_shadowed_by_publisher_admin(self):
+        match = resolve("/publisher/totp/")
+        self.assertEqual(match.url_name, "publisher_totp_setup")
 
     @override_settings(KRAMO_LICENSE_PUBLISHER_ENABLED=True)
     def test_license_add_requires_ready_signing_configuration(self):
