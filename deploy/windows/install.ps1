@@ -511,7 +511,11 @@ function Show-KramoServiceDiagnostics {
     try { & $ServiceExe status 2>&1 | ForEach-Object { Write-Host $_ } } catch {}
     $LogDirectory = Join-Path $Data 'logs'
     if (Test-Path $LogDirectory) {
-        Get-ChildItem -LiteralPath $LogDirectory -File | Sort-Object LastWriteTime -Descending | Select-Object -First 5 | ForEach-Object {
+        Get-ChildItem -LiteralPath $LogDirectory -File |
+            Where-Object { $_.Name -ne 'install.log' } |
+            Sort-Object LastWriteTime -Descending |
+            Select-Object -First 5 |
+            ForEach-Object {
             Write-Host ("--- " + $_.Name + " ---")
             Get-Content -LiteralPath $_.FullName -Tail 60 -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_ }
         }
