@@ -144,7 +144,23 @@ trap {
                     Write-KramoRollbackEvent 'Registering the restored service configuration.'
                     Push-Location $ServiceHome
                     try {
-                        Invoke-KramoWinSW 'install'
+                        $RestoreOutput = @(& $ServiceExe install 2>&1)
+                        $RestoreExitCode = $LASTEXITCODE
+                        foreach ($Line in $RestoreOutput) {
+                            Write-KramoRollbackEvent ("WinSW restore: " + [string]$Line)
+                        }
+                        if ($RestoreExitCode -ne 0) {
+                            throw "WinSW restore registration failed with exit code $RestoreExitCode."
+                        }
+                        $RestoredService = $null
+                        for ($Attempt = 0; $Attempt -lt 15; $Attempt++) {
+                            $RestoredService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+                            if ($RestoredService) { break }
+                            Start-Sleep -Seconds 1
+                        }
+                        if (-not $RestoredService) {
+                            throw 'WinSW completed rollback registration but the service is absent from SCM.'
+                        }
                     } finally { Pop-Location }
                 }
             }
@@ -336,10 +352,24 @@ $ServiceTemplate = Join-Path $Root 'KramoService.xml'
 if (-not (Test-Path $ServiceTemplate)) { throw 'WinSW service configuration is missing.' }
 New-Item -ItemType Directory -Force -Path $ServiceHome | Out-Null
 function Copy-KramoServiceExecutable {
+    function Get-KramoFileSha256([string]$Path) {
+        $Algorithm = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            $Stream = [System.IO.File]::OpenRead($Path)
+            try {
+                return [System.BitConverter]::ToString($Algorithm.ComputeHash($Stream)).Replace('-', '')
+            } finally {
+                $Stream.Dispose()
+            }
+        } finally {
+            $Algorithm.Dispose()
+        }
+    }
+
     $Source = Join-Path $Root 'KramoService.exe'
     if (Test-Path -LiteralPath $ServiceExe) {
-        $SourceHash = (Get-FileHash -LiteralPath $Source -Algorithm SHA256).Hash
-        $InstalledHash = (Get-FileHash -LiteralPath $ServiceExe -Algorithm SHA256).Hash
+        $SourceHash = Get-KramoFileSha256 $Source
+        $InstalledHash = Get-KramoFileSha256 $ServiceExe
         if ($SourceHash -eq $InstalledHash) {
             Add-Content -LiteralPath $InstallLog -Value ("[{0}] Existing WinSW executable is identical; skipped replacement." -f (Get-Date -Format o)) -Encoding UTF8 -ErrorAction SilentlyContinue
             return
