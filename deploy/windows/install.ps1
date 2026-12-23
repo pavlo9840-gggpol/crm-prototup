@@ -48,11 +48,20 @@ function Start-KramoServiceWithTimeout {
     $Service = Get-Service -Name $ServiceName -ErrorAction Stop
     if ($Service.Status -ne 'Running') {
         $ScExe = Join-Path $env:SystemRoot 'System32\sc.exe'
-        $Output = @(& $ScExe start $ServiceName 2>&1)
-        $ExitCode = $LASTEXITCODE
+        $StartLog = Join-Path (Join-Path $Data 'logs') 'service-start.log'
+        $Process = Start-Process -FilePath $ScExe -ArgumentList @('start', $ServiceName) `
+            -NoNewWindow -PassThru -RedirectStandardOutput $StartLog `
+            -RedirectStandardError ($StartLog + '.stderr')
+        if (-not $Process.WaitForExit(30000)) {
+            $Process.Kill()
+            $Process.WaitForExit()
+            throw "sc.exe start did not return within 30 seconds. See $StartLog."
+        }
+        $ExitCode = $Process.ExitCode
         $Service = Get-Service -Name $ServiceName -ErrorAction Stop
         if ($ExitCode -ne 0 -and $Service.Status -ne 'Running') {
-            throw ("sc.exe start failed with exit code {0}: {1}" -f $ExitCode, ($Output | Out-String).Trim())
+            $Output = if (Test-Path -LiteralPath $StartLog) { Get-Content -LiteralPath $StartLog -Raw } else { '' }
+            throw ("sc.exe start failed with exit code {0}: {1}" -f $ExitCode, $Output.Trim())
         }
     }
     $Service.WaitForStatus('Running', [TimeSpan]::FromSeconds(45))
