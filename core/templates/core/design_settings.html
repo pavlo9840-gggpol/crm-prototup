@@ -1,0 +1,72 @@
+{% extends "core/base.html" %}
+{% block title %}Дизайн інтерфейсу · Kramo{% endblock %}
+{% block content %}
+<style>
+.design-wrap{max-width:1120px}.design-intro{color:var(--mute);margin:-4px 0 20px}
+.theme-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:16px 0 22px}
+.theme-choice{display:block;width:100%;text-align:left;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--card);color:var(--ink);cursor:pointer;font:inherit}
+.theme-choice[aria-pressed="true"]{border:2px solid var(--pri);padding:11px;box-shadow:var(--ring)}
+.theme-choice b{display:block;margin:8px 0 2px}.theme-choice small{color:var(--mute);line-height:1.35;display:block;min-height:34px}
+.swatches{display:flex;gap:5px}.swatches i{display:block;width:24px;height:24px;border-radius:7px;border:1px solid #0002}
+.palette-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.color-field{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:10px;padding:9px;background:var(--card)}
+.color-field input[type=color]{width:42px;height:36px;border:0;padding:0;background:transparent;cursor:pointer}
+.color-field span{display:flex;flex-direction:column;gap:1px}.color-field b{font-size:13px}.color-field small{font-size:11px;color:var(--mute)}
+.theme-preview{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:18px;background:var(--bg)}
+.preview-top{padding:12px 16px;background:var(--side);color:var(--ink);border-bottom:1px solid var(--line);font-weight:700}
+.preview-body{display:grid;grid-template-columns:130px 1fr;min-height:150px}
+.preview-side{background:var(--side);border-right:1px solid var(--line);padding:12px;color:var(--mute);font-size:12px}
+.preview-side span{display:block;padding:7px;border-radius:7px;margin-bottom:4px}.preview-side span.active{background:var(--pri);color:var(--pri-text)}
+.preview-main{padding:14px;color:var(--ink)}.preview-card{padding:14px;border:1px solid var(--line);background:var(--card);border-radius:10px;max-width:420px}
+.preview-action{display:inline-block;margin-top:10px;background:var(--pri);color:var(--pri-text);padding:6px 12px;border-radius:7px;font-size:12px}
+.design-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:18px}
+@media(max-width:800px){.theme-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.palette-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.palette-grid{grid-template-columns:1fr}.preview-body{grid-template-columns:100px 1fr}}
+</style>
+<div class="design-wrap">
+<h2>Дизайн інтерфейсу</h2>
+<p class="design-intro">Оберіть готову тему або налаштуйте власні кольори. Зміни зберігаються в профілі магазину та застосовуються на всіх робочих місцях.</p>
+<form method="post" id="design-form">{% csrf_token %}
+<input type="hidden" name="preset" id="preset-value" value="{{ active_preset }}">
+<h3>Готові теми</h3><div class="theme-grid">
+{% for preset in presets %}
+<button type="button" class="theme-choice" data-preset="{{ preset.id }}" aria-pressed="{% if active_preset == preset.id %}true{% else %}false{% endif %}" {% for key,value in preset.colors.items %} data-{{ key }}="{{ value }}"{% endfor %}>
+<span class="swatches"><i style="background:{{ preset.colors.bg }}"></i><i style="background:{{ preset.colors.card }}"></i><i style="background:{{ preset.colors.side }}"></i><i style="background:{{ preset.colors.primary }}"></i></span>
+<b>{{ preset.label }}</b><small>{{ preset.description }}</small></button>
+{% endfor %}</div>
+<div class="card"><h3>Власна палітра</h3>
+<p class="design-intro">Зміна будь-якого кольору автоматично перемикає палітру в режим «Власна».</p>
+<div class="palette-grid">
+<label class="color-field"><input type="color" name="bg" value="{{ palette.bg }}"><span><b>Фон робочої області</b><small>{{ palette.bg }}</small></span></label>
+<label class="color-field"><input type="color" name="card" value="{{ palette.card }}"><span><b>Картки та таблиці</b><small>{{ palette.card }}</small></span></label>
+<label class="color-field"><input type="color" name="side" value="{{ palette.side }}"><span><b>Бічна панель</b><small>{{ palette.side }}</small></span></label>
+<label class="color-field"><input type="color" name="ink" value="{{ palette.ink }}"><span><b>Основний текст</b><small>{{ palette.ink }}</small></span></label>
+<label class="color-field"><input type="color" name="mute" value="{{ palette.mute }}"><span><b>Другорядний текст</b><small>{{ palette.mute }}</small></span></label>
+<label class="color-field"><input type="color" name="line" value="{{ palette.line }}"><span><b>Межі та розділювачі</b><small>{{ palette.line }}</small></span></label>
+<label class="color-field"><input type="color" name="primary" value="{{ palette.primary }}"><span><b>Основний колір / кнопки</b><small>{{ palette.primary }}</small></span></label>
+</div>
+<div class="theme-preview"><div class="preview-top">Kramo · Попередній перегляд</div><div class="preview-body"><div class="preview-side"><span class="active">Огляд</span><span>Продажі</span><span>Товари</span></div><div class="preview-main"><div class="preview-card"><b>Приклад робочої картки</b><p style="color:var(--mute);margin:5px 0">Так виглядатимуть основні поверхні та текст.</p><span class="preview-action">Основна кнопка</span></div></div></div></div>
+<div class="design-actions"><button class="btn" type="submit">Зберегти дизайн</button><a class="btn gray" href="{% url 'design_settings' %}">Скасувати зміни</a></div>
+</div></form></div>
+<script>
+(function(){
+ const form=document.getElementById('design-form'),preset=document.getElementById('preset-value');
+ const fields=['bg','card','side','ink','mute','line','primary'];
+ const vars={bg:'--bg',card:'--card',side:'--side',ink:'--ink',mute:'--mute',line:'--line',primary:'--pri'};
+ function paint(){
+  fields.forEach(key=>{const input=form.elements[key],value=input.value;document.documentElement.style.setProperty(vars[key],value);const small=input.parentElement.querySelector('small');if(small)small.textContent=value;});
+  const p=form.elements.primary.value,c=form.elements.card.value;
+  document.documentElement.style.setProperty('--pri2','color-mix(in srgb,'+p+' 86%,black)');
+  function lum(hex){const vals=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=0.04045?v/12.92:Math.pow((v+0.055)/1.055,2.4));return .2126*vals[0]+.7152*vals[1]+.0722*vals[2];}
+  function contrast(a,b){const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);}
+  document.documentElement.style.setProperty('--pri-text',contrast('#111827',p)>=contrast('#ffffff',p)?'#111827':'#ffffff');
+  document.documentElement.style.setProperty('--pri-soft','color-mix(in srgb,'+p+' 13%,'+c+')');
+ }
+ form.querySelectorAll('input[type=color]').forEach(input=>input.addEventListener('input',()=>{preset.value='custom';form.querySelectorAll('.theme-choice').forEach(b=>b.setAttribute('aria-pressed','false'));paint();}));
+ form.querySelectorAll('.theme-choice').forEach(button=>button.addEventListener('click',()=>{
+  preset.value=button.dataset.preset;fields.forEach(key=>form.elements[key].value=button.dataset[key]);
+  form.querySelectorAll('.theme-choice').forEach(b=>b.setAttribute('aria-pressed',b===button?'true':'false'));paint();
+ }));
+})();
+</script>
+{% endblock %}

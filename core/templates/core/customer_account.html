@@ -1,0 +1,29 @@
+{% extends "core/base.html" %}
+{% block content %}
+<h1>Мій кабінет</h1>
+{% if activation %}
+<section>
+  <h2>Ліцензія</h2>
+  <p>Тариф: <strong>{{ activation.get_plan_display }}</strong></p>
+  <p>ID: {{ activation.license_id }}</p>
+  <p>Активовано: {{ activation.activated_at|date:"d.m.Y H:i" }}</p>
+  {% if activation.expires_at %}<p>Діє до: {{ activation.expires_at|date:"d.m.Y H:i" }}</p>{% endif %}
+  <p>Користувачів: {{ activation.max_users }} · Робочих місць: {{ activation.max_workstations }}</p>
+</section>
+{% else %}
+<p>Ліцензія ще не активована.</p>
+{% endif %}
+<section>
+  <h2>Оплати</h2>
+  {% if payments %}
+  <table>
+    <thead><tr><th>Транзакція</th><th>Провайдер</th><th>Сума</th><th>Статус</th><th>Створено</th></tr></thead>
+    <tbody>
+    {% for payment in payments %}
+      <tr><td>{{ payment.external_id }}</td><td>{{ payment.provider }}</td><td>{{ payment.amount }} {{ payment.currency }}</td><td>{{ payment.get_status_display }}</td><td>{{ payment.created_at|date:"d.m.Y H:i" }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}<p>Історії оплат немає.</p>{% endif %}
+</section>
+{% endblock %}
