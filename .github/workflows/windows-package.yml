@@ -205,6 +205,18 @@ jobs:
               Get-Content -LiteralPath $ServiceLogPath -Tail 60 | ForEach-Object { Write-Host $_ }
             }
           }
+          $RollbackLogPath = Join-Path $env:ProgramData 'Kramo\logs\install-rollback.log'
+          if (Test-Path -LiteralPath $RollbackLogPath) {
+            Write-Host '===== Rollback event log ====='
+            Get-Content -LiteralPath $RollbackLogPath -Tail 80 | ForEach-Object { Write-Host $_ }
+          }
+          if (-not (Test-Path -LiteralPath $RollbackLogPath)) {
+            throw 'The installer did not create its rollback diagnostic log.'
+          }
+          $RollbackEvents = Get-Content -LiteralPath $RollbackLogPath -Raw
+          if ($RollbackEvents -notmatch 'Rollback entered;') {
+            throw 'The installer rollback entry was not captured in install-rollback.log.'
+          }
           $RollbackService = Get-Service -Name 'KramoLocalCRM' -ErrorAction SilentlyContinue
           if (-not $RollbackService -or $RollbackService.Status -ne 'Running') {
             $RollbackServiceState = if ($RollbackService) { $RollbackService.Status } else { 'not registered' }

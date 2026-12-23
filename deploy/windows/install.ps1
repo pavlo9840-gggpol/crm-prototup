@@ -44,6 +44,16 @@ function Write-KramoInstallFailure([string]$Message) {
     $Entry = "[{0}] INSTALL FAILURE: {1}" -f (Get-Date -Format o), $Message
     Write-Host $Entry -ForegroundColor Red
 }
+function Write-KramoRollbackEvent([string]$Message) {
+    $LogPath = Join-Path (Join-Path $Data 'logs') 'install-rollback.log'
+    $Entry = "[{0}] {1}" -f (Get-Date -Format o), $Message
+    try {
+        Add-Content -LiteralPath $LogPath -Value $Entry -Encoding UTF8 -ErrorAction Stop
+    } catch {
+        Write-Host ("Could not write rollback diagnostic log: " + $_.Exception.Message) -ForegroundColor Yellow
+    }
+    Write-Host $Entry
+}
 function Start-KramoServiceWithTimeout {
     $Service = Get-Service -Name $ServiceName -ErrorAction Stop
     if ($Service.Status -ne 'Running') {
@@ -86,6 +96,7 @@ trap {
     Write-Host ("Failure location: " + $FailureLocation) -ForegroundColor Red
     if ($FailureStack) { Write-Host ("PowerShell stack: " + $FailureStack) -ForegroundColor Red }
     Write-KramoInstallFailure ($FailureMessage + " | Location: " + $FailureLocation + " | Stack: " + $FailureStack)
+    Write-KramoRollbackEvent ("Rollback entered; hadExistingService={0}; registrationAttempted={1}; previousConfigExists={2}; failure={3}" -f $HadExistingService, $ServiceRegistrationAttempted, (Test-Path -LiteralPath $PreviousServiceConfig), $FailureMessage)
     # If an upgrade fails after replacing the service configuration, restore
     # the previous wrapper and SQLite snapshot before returning control.
     if ($ServiceRegistrationAttempted) {
@@ -93,12 +104,15 @@ trap {
         try {
             $FailedService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
             if ($FailedService -and $FailedService.Status -ne 'Stopped') {
+                Write-KramoRollbackEvent ("Stopping failed service from state {0}." -f $FailedService.Status)
                 Write-Host ("Stopping failed service; current SCM state={0}." -f $FailedService.Status)
                 Stop-Service -Name $ServiceName -Force -ErrorAction Stop
                 (Get-Service -Name $ServiceName -ErrorAction Stop).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(45))
+                Write-KramoRollbackEvent 'Failed service stopped.'
                 Write-Host 'Failed service stopped.'
             }
             if (-not (Test-Path -LiteralPath $PreviousServiceConfig) -and (Test-Path -LiteralPath $ServiceExe)) {
+                Write-KramoRollbackEvent 'Removing service registration from failed first installation.'
                 Push-Location $ServiceHome
                 try {
                     & $ServiceExe uninstall 2>&1 | ForEach-Object { Write-Host $_ }
@@ -118,22 +132,29 @@ trap {
     }
     if (Test-Path -LiteralPath $PreviousServiceConfig) {
         try {
+            Write-KramoRollbackEvent 'Restoring saved Kramo service configuration.'
             Write-Host 'Restoring saved Kramo service configuration.'
             Copy-Item -LiteralPath $PreviousServiceConfig -Destination (Join-Path $ServiceHome 'KramoService.xml') -Force
             if ($ServiceRegistrationAttempted) {
                 $RestoredService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+                $RestoredServiceState = if ($RestoredService) { $RestoredService.Status } else { 'not registered' }
+                Write-KramoRollbackEvent ("Service registration present after cleanup: {0}; state={1}" -f [bool]$RestoredService, $RestoredServiceState)
                 Write-Host ("Service registration present after rollback cleanup: {0}" -f [bool]$RestoredService)
                 if (-not $RestoredService) {
+                    Write-KramoRollbackEvent 'Registering the restored service configuration.'
                     Push-Location $ServiceHome
                     try {
                         Invoke-KramoWinSW 'install'
                     } finally { Pop-Location }
                 }
             }
+            Write-KramoRollbackEvent 'Starting service with restored configuration.'
             Write-Host 'Starting service with restored configuration.'
             Start-KramoServiceWithTimeout
+            Write-KramoRollbackEvent 'Previous service configuration restored and service started.'
             Write-Host 'Previous Kramo service configuration restored and service restarted.' -ForegroundColor Yellow
         } catch {
+            Write-KramoRollbackEvent ("Service rollback failed: " + $_.Exception.Message)
             Write-Host ("Service rollback failed. Previous config: " + $PreviousServiceConfig + ". " + $_.Exception.Message) -ForegroundColor Red
         }
     }
