@@ -95,7 +95,7 @@ trap {
                 Stop-Service -Name $ServiceName -Force -ErrorAction Stop
                 (Get-Service -Name $ServiceName -ErrorAction Stop).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(45))
             }
-            if (Test-Path -LiteralPath $ServiceExe) {
+            if (-not $HadExistingService -and (Test-Path -LiteralPath $ServiceExe)) {
                 Push-Location $ServiceHome
                 try {
                     & $ServiceExe uninstall 2>&1 | ForEach-Object { Write-Host $_ }
@@ -117,11 +117,13 @@ trap {
         try {
             Copy-Item -LiteralPath $PreviousServiceConfig -Destination (Join-Path $ServiceHome 'KramoService.xml') -Force
             if ($ServiceRegistrationAttempted) {
-                Push-Location $ServiceHome
-                try {
-                    & $ServiceExe install
-                    if ($LASTEXITCODE -ne 0) { throw "Previous service registration failed with exit code $LASTEXITCODE." }
-                } finally { Pop-Location }
+                $RestoredService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+                if (-not $RestoredService) {
+                    Push-Location $ServiceHome
+                    try {
+                        Invoke-KramoWinSW 'install'
+                    } finally { Pop-Location }
+                }
             }
             Start-KramoServiceWithTimeout
             Write-Host 'Previous Kramo service configuration restored and service restarted.' -ForegroundColor Yellow

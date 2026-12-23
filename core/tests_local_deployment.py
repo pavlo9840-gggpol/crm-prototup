@@ -1323,6 +1323,7 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         self.assertIn("Previous SQLite database snapshot restored", installer)
         self.assertIn("$PreviousDatabaseBackup", installer)
         self.assertIn("if ($HadExistingService -and (Test-Path -LiteralPath $PreviousServiceConfig))", installer)
+        self.assertIn("if (-not $HadExistingService -and (Test-Path -LiteralPath $ServiceExe))", installer)
         self.assertIn("preinstall-", installer)
         self.assertIn("$ServiceRegistrationAttempted", installer)
         self.assertIn("Start-KramoServiceWithTimeout", installer)
