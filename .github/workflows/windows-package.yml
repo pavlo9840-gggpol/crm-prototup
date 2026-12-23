@@ -194,7 +194,7 @@ jobs:
           # the previously working service without touching customer data.
           $InstallScript = Join-Path $env:ProgramFiles 'Kramo\install.ps1'
           $OriginalScript = [System.IO.File]::ReadAllText($InstallScript)
-          $Anchor = "Write-Progress -Activity 'Встановлення Kramo CRM' -Status 'Запуск служби та перевірка локального HTTP health-check...'"
+          $Anchor = 'function Wait-KramoServiceReady {'
           $AnchorIndex = $OriginalScript.LastIndexOf($Anchor)
           if ($AnchorIndex -lt 0) { throw 'Could not locate the post-migration failure injection point.' }
           $InjectedScript = $OriginalScript.Insert($AnchorIndex, "throw 'CI injected failure after database migration.';" + [Environment]::NewLine + '    ')
