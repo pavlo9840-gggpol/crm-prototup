@@ -89,11 +89,14 @@ trap {
     # If an upgrade fails after replacing the service configuration, restore
     # the previous wrapper and SQLite snapshot before returning control.
     if ($ServiceRegistrationAttempted) {
+        Write-Host ("Rollback state: saved service config={0}; previous service existed={1}" -f (Test-Path -LiteralPath $PreviousServiceConfig), $HadExistingService)
         try {
             $FailedService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
             if ($FailedService -and $FailedService.Status -ne 'Stopped') {
+                Write-Host ("Stopping failed service; current SCM state={0}." -f $FailedService.Status)
                 Stop-Service -Name $ServiceName -Force -ErrorAction Stop
                 (Get-Service -Name $ServiceName -ErrorAction Stop).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(45))
+                Write-Host 'Failed service stopped.'
             }
             if (-not (Test-Path -LiteralPath $PreviousServiceConfig) -and (Test-Path -LiteralPath $ServiceExe)) {
                 Push-Location $ServiceHome
@@ -115,9 +118,11 @@ trap {
     }
     if (Test-Path -LiteralPath $PreviousServiceConfig) {
         try {
+            Write-Host 'Restoring saved Kramo service configuration.'
             Copy-Item -LiteralPath $PreviousServiceConfig -Destination (Join-Path $ServiceHome 'KramoService.xml') -Force
             if ($ServiceRegistrationAttempted) {
                 $RestoredService = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+                Write-Host ("Service registration present after rollback cleanup: {0}" -f [bool]$RestoredService)
                 if (-not $RestoredService) {
                     Push-Location $ServiceHome
                     try {
@@ -125,6 +130,7 @@ trap {
                     } finally { Pop-Location }
                 }
             }
+            Write-Host 'Starting service with restored configuration.'
             Start-KramoServiceWithTimeout
             Write-Host 'Previous Kramo service configuration restored and service restarted.' -ForegroundColor Yellow
         } catch {

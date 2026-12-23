@@ -196,6 +196,19 @@ jobs:
           } finally {
             [System.IO.File]::WriteAllText($InstallScript, $OriginalScript, $Utf8Bom)
           }
+          $RollbackService = Get-Service -Name 'KramoLocalCRM' -ErrorAction SilentlyContinue
+          if (-not $RollbackService -or $RollbackService.Status -ne 'Running') {
+            $RollbackServiceState = if ($RollbackService) { $RollbackService.Status } else { 'not registered' }
+            Write-Host "Rollback service state: $RollbackServiceState"
+            foreach ($DiagnosticName in @('install.log', 'service-install.log', 'service-start.log')) {
+              $DiagnosticPath = Join-Path $env:ProgramData "Kramo\logs\$DiagnosticName"
+              if (Test-Path -LiteralPath $DiagnosticPath) {
+                Write-Host "===== $DiagnosticName ====="
+                Get-Content -LiteralPath $DiagnosticPath -Tail 120 | ForEach-Object { Write-Host $_ }
+              }
+            }
+            & (Join-Path $env:SystemRoot 'System32\sc.exe') query KramoLocalCRM 2>&1 | ForEach-Object { Write-Host $_ }
+          }
           $FailureTranscriptPath = Join-Path $env:ProgramData 'Kramo\logs\install.log'
           $FailureTranscript = Get-Content -LiteralPath $FailureTranscriptPath -Raw
           if ($FailureTranscript -notmatch [regex]::Escape('CI injected failure after database migration.')) {
