@@ -175,6 +175,18 @@ jobs:
           $Reinstall = Start-Process -FilePath $Installer -ArgumentList $ReinstallArgs -Wait -PassThru
           if ($Reinstall.ExitCode -ne 0) { throw "Kramo reinstall failed with exit code $($Reinstall.ExitCode). See $ReinstallLog." }
           if (-not (Test-Path -LiteralPath $Marker)) { throw 'Reinstall removed persistent customer data.' }
+          $ReinstalledService = Get-Service -Name 'KramoLocalCRM' -ErrorAction SilentlyContinue
+          if (-not $ReinstalledService -or $ReinstalledService.Status -ne 'Running') {
+            $ReinstalledServiceState = if ($ReinstalledService) { $ReinstalledService.Status } else { 'not registered' }
+            Write-Host "Service state immediately after reinstall: $ReinstalledServiceState"
+            if (Test-Path -LiteralPath $ReinstallLog) {
+              Write-Host '===== Inno Setup reinstall log ====='
+              Get-Content -LiteralPath $ReinstallLog -Tail 160 | ForEach-Object { Write-Host $_ }
+            }
+            Show-KramoInstallDiagnostics
+            & (Join-Path $env:SystemRoot 'System32\sc.exe') query KramoLocalCRM 2>&1 | ForEach-Object { Write-Host $_ }
+            throw 'KramoLocalCRM was not healthy immediately after reinstall.'
+          }
           Assert-KramoHealthy
 
           # Inject a failure after database migration. The installer trap
