@@ -95,7 +95,7 @@ trap {
                 Stop-Service -Name $ServiceName -Force -ErrorAction Stop
                 (Get-Service -Name $ServiceName -ErrorAction Stop).WaitForStatus('Stopped', [TimeSpan]::FromSeconds(45))
             }
-            if (-not $HadExistingService -and (Test-Path -LiteralPath $ServiceExe)) {
+            if (-not (Test-Path -LiteralPath $PreviousServiceConfig) -and (Test-Path -LiteralPath $ServiceExe)) {
                 Push-Location $ServiceHome
                 try {
                     & $ServiceExe uninstall 2>&1 | ForEach-Object { Write-Host $_ }
@@ -113,7 +113,7 @@ trap {
             Write-Host ("Database rollback failed; preserve backup at " + $PreviousDatabaseBackup + ". " + $_.Exception.Message) -ForegroundColor Red
         }
     }
-    if ($HadExistingService -and (Test-Path -LiteralPath $PreviousServiceConfig)) {
+    if (Test-Path -LiteralPath $PreviousServiceConfig) {
         try {
             Copy-Item -LiteralPath $PreviousServiceConfig -Destination (Join-Path $ServiceHome 'KramoService.xml') -Force
             if ($ServiceRegistrationAttempted) {
