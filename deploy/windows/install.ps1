@@ -57,14 +57,17 @@ function Start-KramoServiceWithTimeout {
             $Process.WaitForExit()
             throw "sc.exe start did not return within 30 seconds. See $StartLog."
         }
+        $Process.Refresh()
         $ExitCode = $Process.ExitCode
         $Service = Get-Service -Name $ServiceName -ErrorAction Stop
-        if ($ExitCode -ne 0 -and $Service.Status -ne 'Running') {
+        if ($null -ne $ExitCode -and $ExitCode -ne 0 -and $Service.Status -notin @('Running', 'StartPending')) {
             $Output = if (Test-Path -LiteralPath $StartLog) { Get-Content -LiteralPath $StartLog -Raw } else { '' }
             throw ("sc.exe start failed with exit code {0}: {1}" -f $ExitCode, $Output.Trim())
         }
     }
-    $Service.WaitForStatus('Running', [TimeSpan]::FromSeconds(45))
+    if ($Service.Status -ne 'Running') {
+        $Service.WaitForStatus('Running', [TimeSpan]::FromSeconds(45))
+    }
 }
 Write-Host '============================================================'
 Write-Host 'KRAMO CRM | ІНСТАЛЯЦІЯ ТА ПЕРЕВІРКА СЛУЖБИ'

@@ -1327,6 +1327,7 @@ class WindowsDeploymentAssetsTests(SimpleTestCase):
         self.assertIn("$ServiceRegistrationAttempted", installer)
         self.assertIn("Start-KramoServiceWithTimeout", installer)
         self.assertIn("sc.exe start did not return within 30 seconds", installer)
+        self.assertIn("'StartPending'", installer)
         desktop_project = deploy / "desktop" / "Kramo.Desktop.csproj"
         desktop_program = deploy / "desktop" / "Program.cs"
         self.assertTrue(desktop_project.is_file())
