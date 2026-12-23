@@ -196,6 +196,15 @@ jobs:
           } finally {
             [System.IO.File]::WriteAllText($InstallScript, $OriginalScript, $Utf8Bom)
           }
+          Write-Host '===== Installer transcript after injected rollback ====='
+          Get-Content -LiteralPath (Join-Path $env:ProgramData 'Kramo\logs\install.log') -Tail 120 | ForEach-Object { Write-Host $_ }
+          foreach ($ServiceLogName in @('service-install.log', 'KramoService.wrapper.log')) {
+            $ServiceLogPath = Join-Path $env:ProgramData "Kramo\logs\$ServiceLogName"
+            if (Test-Path -LiteralPath $ServiceLogPath) {
+              Write-Host "===== $ServiceLogName ====="
+              Get-Content -LiteralPath $ServiceLogPath -Tail 60 | ForEach-Object { Write-Host $_ }
+            }
+          }
           $RollbackService = Get-Service -Name 'KramoLocalCRM' -ErrorAction SilentlyContinue
           if (-not $RollbackService -or $RollbackService.Status -ne 'Running') {
             $RollbackServiceState = if ($RollbackService) { $RollbackService.Status } else { 'not registered' }
