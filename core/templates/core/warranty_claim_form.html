@@ -1,0 +1,34 @@
+{% extends "core/base.html" %}
+{% block title %}{% if is_new %}Нове гарантійне звернення{% else %}Звернення №{{ claim.pk }}{% endif %} · {{ company_name|default:"Kramo" }}{% endblock %}
+{% block content %}
+<header class="page-intro">
+  <div><h2>{% if is_new %}Нове гарантійне звернення{% else %}Звернення №{{ claim.pk }}{% endif %}</h2><p>Серійний облік та історія сервісу</p></div>
+  <div class="page-actions"><a class="btn gray" href="{% url 'warranty_claims' %}">← До звернень</a></div>
+</header>
+<section class="card">
+  <h3>{{ serial_unit.product.name }}</h3>
+  <p>Серійний номер: <code>{{ serial_unit.serial_number }}</code> · SKU: {{ serial_unit.product.sku }}</p>
+  <p>Чек: {% if sale_item %}<a href="{% url 'sale_detail' sale_item.sale_id %}">{{ sale_item.sale.number }}</a>{% else %}—{% endif %}
+    · Клієнт: {% if sale_item %}{% if sale_item.sale.customer %}{{ sale_item.sale.customer.name }}{% else %}не вказаний{% endif %}{% else %}не вказаний{% endif %}
+    · Гарантія до: {{ warranty_expires_on|date:"d.m.Y"|default:"не задано" }}</p>
+</section>
+<form method="post" class="card" style="max-width:760px">{% csrf_token %}
+  {% if is_new %}
+    <label>{{ form.reported_issue.label }}{{ form.reported_issue }}{% for error in form.reported_issue.errors %}<span class="msg error">{{ error }}</span>{% endfor %}</label>
+    <p class="muted">Запис фіксує звернення та його подальший статус; не є висновком про гарантійне покриття.</p>
+    <button class="btn green">Зареєструвати звернення</button>
+  {% else %}
+    <label>{{ form.status.label }}{{ form.status }}{% for error in form.status.errors %}<span class="msg error">{{ error }}</span>{% endfor %}</label>
+    <label>{{ form.resolution.label }}{{ form.resolution }}{% for error in form.resolution.errors %}<span class="msg error">{{ error }}</span>{% endfor %}</label>
+    <p class="muted">Початковий опис: {{ claim.reported_issue }}</p>
+    <button class="btn green">Зберегти статус</button>
+  {% endif %}
+  {% if form.non_field_errors %}<div class="msg error">{{ form.non_field_errors }}</div>{% endif %}
+</form>
+{% if existing_claims %}
+<h3>Попередні звернення за цим серійним номером</h3>
+<div class="table-wrap"><table><thead><tr><th>Дата</th><th>Проблема</th><th>Статус</th><th>Результат</th></tr></thead><tbody>
+{% for previous in existing_claims %}<tr><td>{{ previous.created_at|date:"d.m.Y H:i" }}</td><td>{{ previous.reported_issue }}</td><td>{{ previous.get_status_display }}</td><td>{{ previous.resolution|default:"—" }}</td></tr>{% endfor %}
+</tbody></table></div>
+{% endif %}
+{% endblock %}

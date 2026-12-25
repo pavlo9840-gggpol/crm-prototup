@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 40">
+  <rect x="2" y="2" width="36" height="36" rx="12" fill="#2f7a66"/>
+  <path d="M11 8h4v7l7-7h5l-8 8 8 9h-5l-7-7v7h-4z" fill="#fff"/>
+  <text x="48" y="28" fill="#192c33" font-family="Inter,Arial,sans-serif" font-size="24" font-weight="760" letter-spacing="-1.4">kramo</text>
+  <circle cx="124" cy="26" r="2.5" fill="#2f7a66"/>
+</svg>

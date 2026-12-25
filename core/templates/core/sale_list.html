@@ -1,8 +1,27 @@
-{% extends "core/base.html" %}{% block content %}<h2>Продажі</h2>
-<form class="filter">З <input type="date" name="from" value="{{ request.GET.from }}"> до <input type="date" name="to" value="{{ request.GET.to }}">
-<select name="payment"><option value="">Усі способи оплати</option>{% for k,v in payments %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select>
-{% if user.is_staff %}<select name="cashier"><option value="">Усі касири</option>{% for c in cashiers %}<option value="{{ c.pk }}">{{ c.username }}</option>{% endfor %}</select>{% endif %}
-<button class="btn">Фільтр</button></form>
+{% extends "core/base.html" %}
+{% block title %}Продажі · Kramo{% endblock %}
+{% block content %}
+<header class="page-intro">
+  <div><h2>Продажі</h2><p>Історія чеків, способи оплати та робота касирів</p></div>
+</header>
+<form class="filter" method="get">
+  <label>З дати<input type="date" name="from" value="{{ request.GET.from }}"></label>
+  <label>По дату<input type="date" name="to" value="{{ request.GET.to }}"></label>
+  <label>Оплата<select name="payment"><option value="">Усі способи оплати</option>{% for k,v in payments %}<option value="{{ k }}"{% if selected_payment == k %} selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+  {% if can_manage_company %}<label>Касир<select name="cashier"><option value="">Усі касири</option>{% for c in cashiers %}<option value="{{ c.pk }}"{% if selected_cashier == c.pk|stringformat:"s" %} selected{% endif %}>{{ c.username }}</option>{% endfor %}</select></label>{% endif %}
+  <button class="btn">Фільтрувати</button>
+</form>
 {% include "core/_gpbar.html" %}
-<table><tr><th><input type="checkbox" id="selall"><th>Чек<th>Час<th class="n">Од.<th class="n">Сума<th>Оплата<th>Касир</tr>
-{% for s in sales %}<tr><td><input type="checkbox" name="ids" value="{{ s.pk }}" form="gp"><td><a href="{% url 'sale_detail' s.pk %}">{{ s.number }}</a><td>{{ s.created_at|date:"d.m.Y H:i" }}<td class="n">{{ s.qty|floatformat:"-3" }}<td class="n">{{ s.total }} ₴<td>{{ s.get_payment_method_display }}<td>{{ s.cashier }}</tr>{% endfor %}</table>{% endblock %}
+<div class="table-wrap">
+<table>
+  <thead><tr><th><input type="checkbox" id="selall" aria-label="Вибрати всі чеки"></th><th>Чек</th><th>Час</th><th class="n">Од.</th><th class="n">Сума</th><th>Оплата</th><th>Касир</th></tr></thead>
+  <tbody>
+  {% for s in sales %}
+    <tr><td><input type="checkbox" name="ids" value="{{ s.pk }}" form="gp" aria-label="Вибрати чек {{ s.number }}"></td><td><a href="{% url 'sale_detail' s.pk %}">{{ s.number }}</a></td><td>{{ s.created_at|date:"d.m.Y H:i" }}</td><td class="n">{{ s.qty|floatformat:"-3" }}</td><td class="n">{{ s.total }} ₴</td><td>{{ s.get_payment_method_display }}</td><td>{{ s.cashier }}</td></tr>
+  {% empty %}
+    <tr><td colspan="7" style="padding:28px;text-align:center"><strong>Продажів за вибраними умовами немає</strong><div class="muted">Змініть період або фільтр оплати.</div></td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

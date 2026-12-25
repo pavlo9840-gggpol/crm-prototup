@@ -1,9 +1,35 @@
-{% extends "core/base.html" %}{% block content %}<h2>{{ c.name }}</h2><p>{{ c.phone }} · реєстрація {{ c.created_at|date:"d.m.Y" }} · покупок: {{ c.purchases_count }} · на суму {{ c.total_spent }} ₴{% if c.markup_tier %} · націнка: {{ c.markup_tier }}{% endif %} · <a href="{% url 'customer_edit' c.pk %}">Редагувати</a></p>
+{% extends "core/base.html" %}{% block content %}
+<style>.customer-interaction-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;align-items:end;margin-bottom:14px}.customer-interaction-summary{grid-column:span 2}@media(max-width:700px){.customer-interaction-form{grid-template-columns:1fr}.customer-interaction-summary{grid-column:auto}}</style>
+<h2>{{ c.name }}</h2><p>{{ c.phone }} · {{ c.get_segment_display }} · реєстрація {{ c.created_at|date:"d.m.Y" }} · покупок: {{ c.purchases_count }} · на суму {{ c.total_spent }} ₴{% if c.markup_tier %} · націнка: {{ c.markup_tier }}{% endif %} · <a href="{% url 'customer_edit' c.pk %}">Редагувати</a></p>
 {% if c.notes %}<p>{{ c.notes }}</p>{% endif %}
+{% if interaction_form %}
+<div class="card"><h3>Історія контактів</h3>
+<form class="customer-interaction-form" method="post" action="{% url 'customer_interaction_add' c.pk %}">{% csrf_token %}
+<label>{{ interaction_form.interaction_type.label }}{{ interaction_form.interaction_type }}</label>
+<label class="customer-interaction-summary">{{ interaction_form.summary.label }}{{ interaction_form.summary }}</label>
+<label>{{ interaction_form.follow_up_date.label }}{{ interaction_form.follow_up_date }}</label>
+<button class="btn sm">＋ Додати контакт</button>
+</form>
+<table><tr><th>Дата</th><th>Тип</th><th>Підсумок</th><th>Повторний контакт</th><th>Автор</th></tr>
+{% for event in contact_history %}<tr><td>{{ event.created_at|date:"d.m.Y H:i" }}</td><td>{{ event.get_interaction_type_display }}</td><td>{{ event.summary }}</td><td>{{ event.follow_up_date|date:"d.m.Y"|default:"—" }}</td><td>{{ event.created_by.get_username }}</td></tr>
+{% empty %}<tr><td colspan="5" class="muted">Контактів ще не записано.</td></tr>{% endfor %}</table></div>
+{% endif %}
 <div class="card"><h3 style="margin-top:0">🚗 Авто клієнта</h3>
 {% if c.cars.all %}<table><tr><th>Держномер<th>Марка / модель<th>Рік<th>VIN<th>Двигун<th>Покупок<th></tr>{% for car in c.cars.all %}<tr><td><b>{{ car.plate|default:"—" }}</b><td>{{ car.make }} {{ car.model }}<td>{{ car.year|default:"" }}<td><small>{{ car.vin }}</small><td>{{ car.engine }}<td class="n">{{ car.sales.count }}<td><a class="btn gray sm" href="{% url 'car_parts' %}?car={{ car.pk }}">🔧 Підібрати деталі</a> <form method="post" action="{% url 'car_delete' car.pk %}" onsubmit="return confirm('Видалити авто? Історія продажів лишиться.')">{% csrf_token %}<button class="btn red sm">×</button></form></tr>{% endfor %}</table>{% else %}<p class="muted">Авто ще не додано. Коли воно вказане в чеку, каса підказує, які деталі підходять.</p>{% endif %}
 <form method="post" action="{% url 'car_add' c.pk %}" style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">{% csrf_token %}
 <label style="font-size:13px">Держномер<br><input name="plate" style="width:120px" placeholder="АА1234ВВ"></label><label style="font-size:13px">Марка<br><input name="make" style="width:120px" placeholder="Renault"></label><label style="font-size:13px">Модель<br><input name="model" style="width:140px" placeholder="Trafic II"></label><label style="font-size:13px">Рік<br><input name="year" type="number" style="width:90px"></label><label style="font-size:13px">VIN (17 символів)<br><input name="vin" maxlength="17" style="width:190px"></label><label style="font-size:13px">Двигун<br><input name="engine" style="width:120px" placeholder="1.9 dCi"></label><button class="btn sm">＋ Додати авто</button></form></div>
-<h3>Історія покупок</h3>
-{% for s in sales %}<div class="card"><b><a href="{% url 'sale_detail' s.pk %}">{{ s.number }}</a></b> · {{ s.created_at|date:"d.m.Y H:i" }} · {{ s.total }} ₴{% if s.car %} · 🚗 {{ s.car.title }}{% endif %}<br>
-{% for i in s.items.all %}{{ i.product.name }} × {{ i.quantity|floatformat:"-3" }}{% if not forloop.last %}; {% endif %}{% endfor %}</div>{% empty %}<p>Покупок ще немає</p>{% endfor %}{% endblock %}
+<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:16px 0">
+<div class="card"><small>Продажі</small><h3>{{ account_totals.sales|floatformat:2 }} ₴</h3></div>
+<div class="card"><small>Оплачено на касі</small><h3>{{ account_totals.checkout_paid|floatformat:2 }} ₴</h3></div>
+<div class="card"><small>Додаткові оплати</small><h3>{{ account_totals.later_paid|floatformat:2 }} ₴</h3></div>
+<div class="card"><small>Повернення</small><h3>{{ account_totals.returned|floatformat:2 }} ₴</h3></div>
+<div class="card"><small>Поточний борг</small><h3>{{ account_totals.debt|floatformat:2 }} ₴</h3></div>
+</div>
+<div class="card"><h3>Аванси клієнта</h3><p>Невикористаний залишок: <b>{{ account_totals.advance_balance|floatformat:2 }} ₴</b></p><a class="btn green" href="{% url 'advance_new' 'customer' c.pk %}">＋ Прийняти аванс</a>
+<table><tr><th>Дата</th><th>Початкова сума</th><th>Залишок</th><th>Спосіб</th><th>Статус</th></tr>{% for adv in account_advances %}<tr><td>{{ adv.created_at|date:"d.m.Y H:i" }}</td><td>{{ adv.amount|floatformat:2 }} ₴</td><td>{{ adv.remaining|floatformat:2 }} ₴</td><td>{{ adv.get_payment_method_display }}</td><td>{% if adv.is_void %}Скасовано: {{ adv.void_reason }}{% else %}Активний{% endif %}</td></tr>{% empty %}<tr><td colspan="5">Авансів ще немає.</td></tr>{% endfor %}</table></div>
+<h3>Історія покупок та залишок за кожним чеком</h3>
+{% for row in sale_rows %}<div class="card"><b><a href="{% url 'sale_detail' row.document.pk %}">{{ row.document.number }}</a></b> · {{ row.document.created_at|date:"d.m.Y H:i" }} · {{ row.document.total|floatformat:2 }} ₴{% if row.document.car %} · 🚗 {{ row.document.car.title }}{% endif %}<br>
+Оплачено: {{ row.document.cash_amount|add:row.document.card_amount|add:row.paid_later|floatformat:2 }} ₴ · Повернено: {{ row.returned|floatformat:2 }} ₴ · <b>Борг: {{ row.balance|floatformat:2 }} ₴</b><br>
+{% for i in row.document.items.all %}{{ i.product.name }} × {{ i.quantity|floatformat:"-3" }}{% if not forloop.last %}; {% endif %}{% endfor %}</div>{% empty %}<p>Покупок ще немає</p>{% endfor %}
+<h3>Історія додаткових оплат</h3><table><tr><th>Дата</th><th>Чек</th><th>Сума</th><th>Спосіб</th><th>Статус</th></tr>
+{% for payment in account_payments %}<tr><td>{{ payment.created_at|date:"d.m.Y H:i" }}</td><td><a href="{% url 'sale_detail' payment.sale_id %}">{{ payment.sale.number }}</a></td><td>{{ payment.amount|floatformat:2 }} ₴</td><td>{{ payment.get_payment_method_display }}</td><td>{% if payment.is_void %}Скасовано: {{ payment.void_reason }}{% else %}Активна{% endif %}</td></tr>{% empty %}<tr><td colspan="5">Додаткових оплат немає.</td></tr>{% endfor %}{% endblock %}
