@@ -1,4 +1,17 @@
-{% extends "core/base.html" %}{% block content %}<h2>Налаштування</h2>
-<div class="card"><h3>Фірма та банківські рахунки</h3><p>Назва, реквізити, логотип, тексти чека, рахунки.</p><a class="btn" href="{% url 'company_settings' %}">Відкрити</a></div>
-<div class="card"><h3>Шаблони документів</h3><p>Редагування вигляду друкованих документів з живим переглядом.</p>
-{% for k, name in kinds.items %}<a class="btn gray" href="{% url 'template_edit' k %}" style="margin:2px">{{ name }}</a>{% endfor %}</div>{% endblock %}
+{% extends "core/base.html" %}
+{% block title %}Налаштування · {{ company_name|default:"Kramo" }}{% endblock %}
+{% block content %}
+<header class="page-intro"><div><h2>Налаштування</h2><p>Основні параметри магазину та оформлення документів</p></div></header>
+<div class="page-grid">
+  <section class="page-panel">
+    <h3>Фірма та банківські рахунки</h3>
+    <p>Назва компанії, реквізити, логотип, тексти чека та банківські рахунки.</p>
+    <div class="page-actions"><a class="btn" href="{% url 'company_settings' %}">Відкрити налаштування →</a></div>
+  </section>
+  <section class="page-panel">
+    <h3>Шаблони документів</h3>
+    <p>Налаштуйте вигляд чеків, накладних та інших друкованих документів із попереднім переглядом.</p>
+    <div class="page-actions">{% for k, name in kinds.items %}<a class="btn gray sm" href="{% url 'template_edit' k %}">{{ name }}</a>{% endfor %}</div>
+  </section>
+</div>
+{% endblock %}
