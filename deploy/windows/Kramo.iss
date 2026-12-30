@@ -1,7 +1,7 @@
 #define MyAppName "Kramo CRM"
 #define MyAppVersion "0.1.6"
 #define MyAppPublisher "Kramo"
-#define PayloadDir AddBackslash(SourcePath) + "build\Kramo"
+#define PayloadDir AddBackslash(SourcePath) + "..\Kramo"
 [Setup]
 AppId={{8F9D53B2-5E72-4F9A-9A17-2B1C9D4E8A71}
 AppName={#MyAppName}
@@ -9,7 +9,7 @@ AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\Kramo
 DefaultGroupName=Kramo CRM
-OutputDir=build\installer
+OutputDir=..\installer
 OutputBaseFilename=Kramo-Setup-{#MyAppVersion}-x64
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
@@ -22,7 +22,7 @@ ShowLanguageDialog=no
 DisableWelcomePage=no
 DisableReadyPage=no
 DisableFinishedPage=no
-SetupIconFile="assets\kramo-mark.ico"
+SetupIconFile="{#PayloadDir}\assets\kramo-mark.ico"
 [Dirs]
 Name: "{commonappdata}\Kramo"; Permissions: system-full admins-full
 Name: "{commonappdata}\Kramo\data"; Permissions: system-full admins-full

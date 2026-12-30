@@ -1646,6 +1646,12 @@ class WindowsMigrationPackagingTests(SimpleTestCase):
         self.assertLess(build.index(settings_assignment), build.index(debug_assignment))
         self.assertLess(build.index(debug_assignment), build.index(collectstatic))
 
+    def test_inno_setup_paths_resolve_from_staged_tools_directory(self):
+        setup_script = (ROOT / "deploy/windows/Kramo.iss").read_text(encoding="utf-8")
+        self.assertIn('AddBackslash(SourcePath) + "..\\Kramo"', setup_script)
+        self.assertIn("OutputDir=..\\installer", setup_script)
+        self.assertIn('SetupIconFile="{#PayloadDir}\\assets\\kramo-mark.ico"', setup_script)
+
 
 class LanHttpsDeploymentTests(SimpleTestCase):
     def test_reverse_proxy_headers_are_trusted_only_when_explicitly_enabled(self):
