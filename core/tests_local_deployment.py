@@ -1639,9 +1639,12 @@ class WindowsMigrationPackagingTests(SimpleTestCase):
     def test_windows_build_sets_django_settings_for_bundled_static_collection(self):
         build = (ROOT / "deploy/windows/build.ps1").read_text(encoding="utf-8")
         settings_assignment = "$env:DJANGO_SETTINGS_MODULE = 'config.settings'"
+        debug_assignment = "$env:DJANGO_DEBUG = '1'"
         collectstatic = "manage.py') collectstatic --noinput"
         self.assertIn(settings_assignment, build)
-        self.assertLess(build.index(settings_assignment), build.index(collectstatic))
+        self.assertIn(debug_assignment, build)
+        self.assertLess(build.index(settings_assignment), build.index(debug_assignment))
+        self.assertLess(build.index(debug_assignment), build.index(collectstatic))
 
 
 class LanHttpsDeploymentTests(SimpleTestCase):

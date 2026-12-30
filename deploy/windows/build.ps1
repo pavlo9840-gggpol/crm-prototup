@@ -131,6 +131,7 @@ try {
 Copy-Item (Join-Path $RepoRoot 'deploy\windows\Kramo.iss') $Tools
 
 $env:DJANGO_SETTINGS_MODULE = 'config.settings'
+$env:DJANGO_DEBUG = '1'
 & (Join-Path $Runtime 'python.exe') (Join-Path $App 'manage.py') collectstatic --noinput
 if ($LASTEXITCODE -ne 0) { throw 'collectstatic failed in bundled runtime.' }
 & (Join-Path $Runtime 'python.exe') -c "import django,waitress,cryptography; print('Bundled runtime imports OK')"
