@@ -23,6 +23,10 @@ from . import public_views
 urlpatterns = [
     path("publisher/totp/", public_views.publisher_totp_setup, name="publisher_totp_setup"),
     path("account/", public_views.customer_account, name="customer_account"),
+    path("contact/", public_views.publisher_inquiry, name="publisher_inquiry"),
+    path("public/<slug:slug>/", public_views.public_page, name="publisher_public_page"),
+    path("purchase/", public_views.donation_request, name="donation_request"),
+    path("purchase/<uuid:token>/", public_views.donation_status, name="donation_status"),
     path("payments/webhook/", public_views.payment_webhook, name="payment_webhook"),
     path("setup/", setup_views.installation_setup, name="installation_setup"),
     path("activate/", license_views.activate_license, name="activate_license"),

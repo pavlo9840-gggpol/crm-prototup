@@ -1,6 +1,6 @@
 """Central license plan matrix and route-to-feature mapping for AutoZapaz."""
 PLAN_LIMITS = {
-    "start": {"max_users": 2, "max_workstations": 1},
+    "start": {"max_users": 4, "max_workstations": 4},
     "business": {"max_users": 5, "max_workstations": 3},
     "pro": {"max_users": 15, "max_workstations": 10},
 }

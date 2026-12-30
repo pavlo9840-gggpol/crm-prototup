@@ -107,7 +107,7 @@ def company_required(view_func):
 class InstallationSetupMiddleware:
     """Send a fresh database to the one-time local setup page."""
     EXEMPT_PREFIXES = (
-        "/setup/", "/login/", "/logout/", "/publisher/", "/static/", "/media/",
+        "/setup/", "/login/", "/logout/", "/publisher/", "/purchase/", "/contact/", "/static/", "/media/",
         "/public/", "/payments/webhook/",
     )
 
@@ -129,7 +129,7 @@ class InstallationSetupMiddleware:
 class LicenseRequiredMiddleware:
     """Require a valid local license in production builds, never during development."""
     EXEMPT_PREFIXES = (
-        "/activate/", "/setup/", "/login/", "/logout/", "/publisher/", "/static/", "/media/",
+        "/activate/", "/setup/", "/login/", "/logout/", "/publisher/", "/purchase/", "/contact/", "/static/", "/media/",
         "/public/", "/payments/webhook/", "/account/",
     )
 

@@ -151,6 +151,22 @@ h1, h2, h3, p { margin-top: 0; }
 .step-card h3 { margin-bottom: 8px; color: #2a4040; font-size: 16px; }
 .step-card p { max-width: 280px; margin: 0; color: #758280; font-size: 13px; line-height: 1.65; }
 
+.pricing-section { border-block: 1px solid #e4e9e4; background: #f0f3f0; }
+.pricing-grid { display: grid; max-width: 920px; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-inline: auto; }
+.pricing-card { display: flex; min-height: 440px; flex-direction: column; padding: 28px; border: 1px solid #dfe6df; border-radius: 16px; background: #fafbf9; }
+.pricing-card-featured { border-color: #b9d4c3; background: #fff; box-shadow: 0 16px 38px rgb(42 70 58 / 7%); }
+.pricing-label { display: inline-flex; align-self: flex-start; padding: 6px 9px; border-radius: 6px; color: #38745f; background: #e8f3eb; font-size: 9px; font-weight: 780; letter-spacing: .08em; }
+.pricing-label-muted { color: #697780; background: #e9edef; }
+.pricing-card h3 { margin: 18px 0 4px; color: #263e3e; font-size: 23px; letter-spacing: -.04em; }
+.pricing-price { margin: 12px 0 2px; color: #253b3a; font-size: 34px; font-weight: 760; letter-spacing: -.055em; }
+.pricing-price small { color: #74817f; font-size: 13px; font-weight: 600; letter-spacing: 0; }
+.pricing-term { margin: 0 0 15px; color: #78847f; font-size: 12px; }
+.pricing-card ul { display: grid; gap: 11px; margin: 8px 0 22px; padding-left: 19px; color: #52635d; font-size: 12px; line-height: 1.55; }
+.pricing-card li::marker { color: var(--green); }
+.pricing-card .button { align-self: flex-start; min-height: 44px; margin-top: auto; font-size: 12px; }
+.pricing-disabled { opacity: .7; cursor: not-allowed; }
+.pricing-note { margin: 13px 0 0; color: #77847e; font-size: 10px; line-height: 1.55; }
+
 .faq-section { display: grid; grid-template-columns: .8fr 1.2fr; gap: 75px; padding-block: 100px; }
 .faq-intro .eyebrow { margin-bottom: 14px; }
 .faq-intro h2 { font-size: clamp(32px, 3.5vw, 42px); }
@@ -165,6 +181,9 @@ h1, h2, h3, p { margin-top: 0; }
 .footer-inner { display: flex; min-height: 84px; align-items: center; justify-content: space-between; gap: 20px; }
 .brand-footer .brand-logo { width: 112px; height: 30px; }
 .footer-inner > p, .footer-copy { margin: 0; color: #7d8b84; font-size: 11px; }
+.footer-links { display: flex; flex-wrap: wrap; gap: 12px; }
+.footer-links a { color: #65756e; font-size: 11px; text-decoration: none; }
+.footer-links a:hover { color: var(--green); }
 
 .article-main { min-height: calc(100vh - 160px); padding-block: 52px 80px; }
 .back-link { display: inline-block; margin-bottom: 18px; color: #5b776d; font-size: 13px; font-weight: 620; text-decoration: none; }
@@ -218,6 +237,10 @@ h1, h2, h3, p { margin-top: 0; }
   .label-data { left: 12%; }.label-backup { right: 6%; bottom: 72px; }.label-work { bottom: 44px; left: 11%; }
   .steps-grid { grid-template-columns: 1fr; gap: 2px; }
   .step-card { min-height: 0; padding: 18px 16px; }
+  .pricing-grid { grid-template-columns: 1fr; }
+  .pricing-card { min-height: 0; padding: 23px 20px; }
+  .footer-inner { flex-wrap: wrap; justify-content: center; padding-block: 18px; text-align: center; }
+  .footer-links { justify-content: center; width: 100%; }
   .step-card > span { margin-bottom: 12px; }
   .faq-section { grid-template-columns: 1fr; gap: 19px; padding-block: 70px; }
   .footer-inner { min-height: 100px; flex-wrap: wrap; justify-content: flex-start; gap: 8px 17px; padding-block: 17px; }

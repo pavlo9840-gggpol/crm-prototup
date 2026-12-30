@@ -1617,13 +1617,25 @@ class PublicPage(models.Model):
 
 
 class PublicPlan(models.Model):
+    BILLING_TYPES = [
+        ("donation", "Одноразовий донат"),
+        ("monthly", "Щомісячна підписка"),
+        ("contact", "За запитом"),
+    ]
+
     name = models.CharField("Назва тарифу", max_length=50)
     code = models.CharField("Код", max_length=20, unique=True)
+    billing_type = models.CharField("Модель оплати", max_length=20, choices=BILLING_TYPES, default="monthly")
+    donation_minimum = models.DecimalField("Мінімальний одноразовий донат, грн", max_digits=10, decimal_places=2, default=700)
+    license_duration_days = models.PositiveSmallIntegerField("Строк базової ліцензії, днів", default=90)
     price_monthly = models.PositiveIntegerField("Ціна за місяць, грн", null=True, blank=True)
     price_yearly = models.PositiveIntegerField("Ціна за рік, грн", null=True, blank=True)
     features = models.JSONField("Функції", default=list, blank=True)
     max_users = models.PositiveIntegerField("Максимум користувачів", default=1)
     max_workstations = models.PositiveIntegerField("Максимум робочих місць", default=1)
+    payment_instructions = models.TextField("Інструкція ручної оплати", blank=True)
+    download_url = models.URLField("Посилання на інсталятор", blank=True)
+    release_approved = models.BooleanField("Перевірено та дозволено для продажу", default=False)
     is_available = models.BooleanField("Доступний для продажу", default=True)
     sort_order = models.PositiveSmallIntegerField("Порядок", default=0)
 
@@ -1645,12 +1657,25 @@ class PaymentRecord(models.Model):
     ]
     provider = models.CharField("Платіжний провайдер", max_length=50)
     external_id = models.CharField("ID транзакції провайдера", max_length=150)
+    request_token = models.UUIDField("Секретний код заявки", default=uuid.uuid4, unique=True, editable=False)
     license_id = models.CharField("ID ліцензії", max_length=80, blank=True)
     customer_name = models.CharField("Клієнт", max_length=200, blank=True)
+    customer_email = models.EmailField("Email клієнта", blank=True)
+    plan_code = models.CharField("Код тарифу", max_length=20, blank=True)
+    payment_instructions = models.TextField("Інструкція оплати на момент заявки", blank=True)
+    consent_version = models.CharField("Версія згоди", max_length=40, blank=True)
+    consent_at = models.DateTimeField("Згоду надано", null=True, blank=True)
     amount = models.DecimalField("Сума", max_digits=12, decimal_places=2)
     currency = models.CharField("Валюта", max_length=10, default="UAH")
     status = models.CharField("Статус", max_length=20, choices=STATUSES, default="pending")
     payload_hash = models.CharField("SHA-256 повідомлення", max_length=64)
+    installation_id = models.UUIDField("Код інсталяції", null=True, blank=True)
+    license_token = models.TextField("Підписаний ключ клієнта", blank=True)
+    admin_notes = models.TextField("Внутрішні примітки", blank=True)
+    reviewed_by = models.ForeignKey(
+        USER, null=True, blank=True, on_delete=models.SET_NULL, related_name="reviewed_kramo_payments"
+    )
+    reviewed_at = models.DateTimeField("Остання дія адміністратора", null=True, blank=True)
     processed_at = models.DateTimeField("Оброблено", null=True, blank=True)
     created_at = models.DateTimeField("Створено", auto_now_add=True)
 
@@ -1667,6 +1692,45 @@ class PaymentRecord(models.Model):
 
     def __str__(self):
         return f"{self.provider} · {self.external_id} · {self.amount} {self.currency}"
+
+
+class PublisherInquiry(models.Model):
+    CATEGORIES = [
+        ("sales", "Тарифи та придбання"),
+        ("support", "Технічна підтримка"),
+        ("bug", "Повідомити про помилку"),
+        ("other", "Інше"),
+    ]
+    STATUSES = [
+        ("new", "Нова"),
+        ("in_progress", "В роботі"),
+        ("resolved", "Закрита"),
+    ]
+
+    request_token = models.UUIDField("Секретний код звернення", default=uuid.uuid4, unique=True, editable=False)
+    customer_name = models.CharField("Ім'я", max_length=200)
+    customer_email = models.EmailField("Email", max_length=254)
+    category = models.CharField("Тема", max_length=20, choices=CATEGORIES)
+    subject = models.CharField("Коротко", max_length=200)
+    message = models.TextField("Повідомлення", max_length=5000)
+    consent_version = models.CharField("Версія згоди", max_length=40, default="contact-v1")
+    consent_at = models.DateTimeField("Згоду надано", default=timezone.now)
+    status = models.CharField("Статус", max_length=20, choices=STATUSES, default="new")
+    admin_notes = models.TextField("Внутрішні примітки", blank=True)
+    handled_by = models.ForeignKey(
+        USER, null=True, blank=True, on_delete=models.SET_NULL, related_name="handled_kramo_inquiries"
+    )
+    handled_at = models.DateTimeField("Остання дія адміністратора", null=True, blank=True)
+    created_at = models.DateTimeField("Створено", auto_now_add=True)
+    updated_at = models.DateTimeField("Оновлено", auto_now=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+        verbose_name = "Звернення Kramo"
+        verbose_name_plural = "Звернення Kramo"
+
+    def __str__(self):
+        return f"{self.get_category_display()} · {self.customer_name} · {self.created_at:%d.%m.%Y}"
 
 
 class PublisherLicense(models.Model):
@@ -1698,8 +1762,8 @@ class PublisherLicense(models.Model):
     first_activated_at = models.DateTimeField("Перша активація", null=True, blank=True)
     issued_at = models.DateTimeField("Видано", default=timezone.now, editable=False)
     expires_at = models.DateTimeField("Діє до", default=default_publisher_license_expiry)
-    max_users = models.PositiveIntegerField("Максимум користувачів", default=2)
-    max_workstations = models.PositiveIntegerField("Максимум робочих місць", default=1)
+    max_users = models.PositiveIntegerField("Максимум користувачів", default=4)
+    max_workstations = models.PositiveIntegerField("Максимум робочих місць", default=4)
     features = models.JSONField("Додаткові модулі", default=list, blank=True)
     token = models.TextField("Підписаний ключ", blank=True, editable=False)
     created_by = models.ForeignKey(USER, null=True, blank=True, on_delete=models.SET_NULL, related_name="issued_kramo_licenses")

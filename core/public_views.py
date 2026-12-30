@@ -1,19 +1,60 @@
 import hashlib
 import hmac
 import json
+import uuid
 from decimal import Decimal, InvalidOperation
 
+from django import forms
 from django.conf import settings
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.http import HttpResponse, JsonResponse
-from django.shortcuts import render
+from django.http import Http404, HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
-from django.views.decorators.http import require_GET, require_POST
-from django.contrib import messages
-from django.shortcuts import redirect
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from .models import LicenseActivation, PaymentRecord
+from .models import LicenseActivation, PaymentRecord, PublicPage, PublicPlan, PublisherInquiry
+
+
+class DonationRequestForm(forms.Form):
+    customer_name = forms.CharField(label="Ім'я або назва магазину", max_length=200)
+    customer_email = forms.EmailField(label="Email для зв'язку", max_length=254)
+    amount = forms.DecimalField(
+        label="Сума одноразового донату, грн",
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal("700.00"),
+        initial=Decimal("700.00"),
+    )
+    consent = forms.BooleanField(
+        label="Погоджуюся на обробку контактних даних для заявки відповідно до Політики конфіденційності.",
+        required=True,
+    )
+
+    def __init__(self, *args, minimum=Decimal("700.00"), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["amount"].min_value = minimum
+        self.fields["amount"].initial = minimum
+        self.fields["amount"].help_text = f"Мінімум: {minimum:.2f} грн. Більшу суму можна вказати самостійно."
+
+
+class InstallationIdForm(forms.Form):
+    installation_id = forms.UUIDField(label="Код інсталяції")
+
+
+class PublisherInquiryForm(forms.Form):
+    CATEGORIES = PublisherInquiry.CATEGORIES
+    customer_name = forms.CharField(label="Ваше ім'я", max_length=200)
+    customer_email = forms.EmailField(label="Email", max_length=254)
+    category = forms.ChoiceField(label="Тема", choices=CATEGORIES)
+    subject = forms.CharField(label="Коротко", max_length=200)
+    message = forms.CharField(label="Повідомлення", max_length=5000, widget=forms.Textarea(attrs={"rows": 6}))
+    consent = forms.BooleanField(
+        label="Погоджуюся на обробку контактних даних для відповіді на це звернення.",
+        required=True,
+    )
+    website = forms.CharField(required=False, widget=forms.HiddenInput, max_length=100)
 
 
 @login_required
@@ -50,6 +91,143 @@ def customer_account(request):
         "activation": activation,
         "payments": payments,
     })
+
+
+def _publisher_commerce_enabled():
+    return bool(getattr(settings, "KRAMO_LICENSE_PUBLISHER_ENABLED", False))
+
+
+@require_GET
+def public_page(request, slug):
+    if not _publisher_commerce_enabled():
+        raise Http404
+    page = get_object_or_404(PublicPage, slug=slug, is_published=True)
+    return render(request, "core/public_page.html", {"page": page})
+
+
+@require_http_methods(["GET", "POST"])
+def publisher_inquiry(request):
+    if not _publisher_commerce_enabled():
+        raise Http404
+    privacy_page = PublicPage.objects.filter(slug="privacy", is_published=True).first()
+    if privacy_page is None or not privacy_page.content.strip():
+        return render(request, "core/public_contact.html", {
+            "unavailable": "Форма звернень буде доступна після публікації політики конфіденційності.",
+        }, status=503)
+    form = PublisherInquiryForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        data = form.cleaned_data
+        if data["website"]:
+            return HttpResponse("Некоректна заявка.", status=400)
+        inquiry = PublisherInquiry.objects.create(
+            customer_name=data["customer_name"].strip(),
+            customer_email=data["customer_email"].strip().lower(),
+            category=data["category"],
+            subject=data["subject"].strip(),
+            message=data["message"].strip(),
+            consent_version="contact-v1",
+            consent_at=timezone.now(),
+        )
+        return render(request, "core/public_contact.html", {"submitted": True, "reference": inquiry.request_token})
+    return render(request, "core/public_contact.html", {"form": form})
+
+
+@require_http_methods(["GET", "POST"])
+def donation_request(request):
+    if not _publisher_commerce_enabled():
+        raise Http404
+    plan = PublicPlan.objects.filter(
+        code="start", billing_type="donation", is_available=True
+    ).first()
+    if plan is None:
+        return render(request, "core/public_purchase.html", {
+            "unavailable": "Прийом заявок на базову версію тимчасово недоступний.",
+        }, status=503)
+    if not plan.payment_instructions.strip() or not plan.download_url.startswith("https://"):
+        return render(request, "core/public_purchase.html", {
+            "unavailable": "Заявки будуть доступні після налаштування реквізитів і HTTPS-посилання на актуальний інсталятор.",
+        }, status=503)
+    privacy_page = PublicPage.objects.filter(slug="privacy", is_published=True).first()
+    if privacy_page is None or not privacy_page.content.strip():
+        return render(request, "core/public_purchase.html", {
+            "unavailable": "Заявки будуть доступні після публікації політики конфіденційності.",
+        }, status=503)
+
+    form = DonationRequestForm(request.POST or None, minimum=plan.donation_minimum)
+    if request.method == "POST" and form.is_valid():
+        token = uuid.uuid4()
+        customer_name = form.cleaned_data["customer_name"].strip()
+        customer_email = form.cleaned_data["customer_email"].strip().lower()
+        amount = form.cleaned_data["amount"]
+        payload = json.dumps(
+            {
+                "provider": "manual",
+                "request_token": str(token),
+                "customer_email": customer_email,
+                "amount": str(amount),
+                "currency": "UAH",
+                "plan_code": plan.code,
+            },
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode("utf-8")
+        PaymentRecord.objects.create(
+            provider="manual",
+            external_id=f"manual-{token.hex}",
+            request_token=token,
+            customer_name=customer_name,
+            customer_email=customer_email,
+            plan_code=plan.code,
+            payment_instructions=plan.payment_instructions,
+            consent_version="purchase-v1",
+            consent_at=timezone.now(),
+            amount=amount,
+            currency="UAH",
+            status="pending",
+            payload_hash=hashlib.sha256(payload).hexdigest(),
+        )
+        return redirect("donation_status", token=token)
+    return render(request, "core/public_purchase.html", {
+        "form": form,
+        "plan": plan,
+        "minimum": plan.donation_minimum,
+    })
+
+
+@require_http_methods(["GET", "POST"])
+def donation_status(request, token):
+    if not _publisher_commerce_enabled():
+        raise Http404
+    payment = get_object_or_404(
+        PaymentRecord.objects.filter(provider="manual"),
+        request_token=token,
+    )
+    plan = PublicPlan.objects.filter(code=payment.plan_code).first()
+    form = None
+    if request.method == "POST":
+        if payment.status != "paid":
+            return HttpResponse("Оплату ще не підтверджено.", status=409)
+        form = InstallationIdForm(request.POST)
+        if form.is_valid():
+            installation_id = form.cleaned_data["installation_id"]
+            if payment.installation_id and payment.installation_id != installation_id:
+                form.add_error("installation_id", "Код інсталяції вже зафіксовано. Зверніться до підтримки для виправлення.")
+            elif payment.license_token:
+                form.add_error("installation_id", "Ключ для цієї заявки вже видано.")
+            else:
+                payment.installation_id = installation_id
+                payment.save(update_fields=["installation_id"])
+                messages.success(request, "Код інсталяції збережено. Адміністратор зможе підготувати ліцензійний ключ.")
+                return redirect("donation_status", token=payment.request_token)
+    response = render(request, "core/public_purchase.html", {
+        "payment": payment,
+        "plan": plan,
+        "installation_form": form or (InstallationIdForm() if payment.status == "paid" and not payment.license_token else None),
+        "download_url": plan.download_url if payment.status == "paid" and plan and plan.download_url.startswith("https://") else "",
+    })
+    response["Cache-Control"] = "private, no-store"
+    response["Referrer-Policy"] = "no-referrer"
+    return response
 
 
 @csrf_exempt

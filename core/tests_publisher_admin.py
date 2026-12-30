@@ -4,11 +4,11 @@ from types import SimpleNamespace
 from unittest.mock import patch
 import uuid
 
-from django.test import RequestFactory, SimpleTestCase, override_settings
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from django.urls import resolve
 
-from core.models import PublisherLicense
+from core.models import PublicPlan, PublisherLicense
 from core.publisher_admin import PublisherLicenseAdmin, PublisherLicenseForm, publisher_admin_site
 
 
@@ -84,8 +84,8 @@ class PublisherLicenseFormValidationTests(SimpleTestCase):
         return data
 
     def test_form_rejects_user_or_workstation_limits_above_plan(self):
-        form = PublisherLicenseForm(data=self.form_data(max_users="3"))
         with patch("core.publisher_admin.issue_license_token", return_value="signed-test-token"):
+            form = PublisherLicenseForm(data=self.form_data(max_users="5"))
             self.assertFalse(form.is_valid())
         self.assertIn("max_users", form.errors)
 
@@ -112,3 +112,40 @@ class PublisherLicenseFormValidationTests(SimpleTestCase):
         with patch("core.publisher_admin.issue_license_token", return_value="signed-beta-token"):
             self.assertFalse(form.is_valid())
         self.assertIn("trial_days", form.errors)
+
+
+class PublisherProReadinessTests(TestCase):
+    def test_pro_license_cannot_be_issued_while_plan_is_not_approved_for_sale(self):
+        PublicPlan.objects.update_or_create(
+            code="pro",
+            defaults={
+                "name": "Pro",
+                "billing_type": "monthly",
+                "price_monthly": None,
+                "is_available": False,
+                "release_approved": False,
+            },
+        )
+        form = PublisherLicenseForm(data={
+            "customer_name": "Магазин",
+            "installation_id": str(uuid.uuid4()),
+            "plan": "pro",
+            "license_type": "standard",
+            "trial_days": "0",
+            "expires_at": (timezone.now() + timedelta(days=30)).isoformat(),
+            "max_users": "4",
+            "max_workstations": "4",
+            "features": [],
+            "notes": "",
+        })
+        self.assertFalse(form.is_valid())
+        self.assertIn("plan", form.errors)
+
+    def test_new_base_license_uses_configured_plan_duration(self):
+        plan = PublicPlan.objects.get(code="start")
+        model_admin = PublisherLicenseAdmin(PublisherLicense, publisher_admin_site)
+        request = RequestFactory().get("/publisher/core/publisherlicense/add/")
+        now = timezone.now()
+        initial = model_admin.get_changeform_initial_data(request)
+        duration_days = (initial["expires_at"] - now).total_seconds() / 86400
+        self.assertAlmostEqual(duration_days, plan.license_duration_days, delta=0.01)
