@@ -1636,6 +1636,13 @@ class WindowsMigrationPackagingTests(SimpleTestCase):
         self.assertIn("scripts\\prepare_sqlite_migration.py", build)
         self.assertIn("scripts\\verify_release.py", build)
 
+    def test_windows_build_sets_django_settings_for_bundled_static_collection(self):
+        build = (ROOT / "deploy/windows/build.ps1").read_text(encoding="utf-8")
+        settings_assignment = "$env:DJANGO_SETTINGS_MODULE = 'config.settings'"
+        collectstatic = "manage.py') collectstatic --noinput"
+        self.assertIn(settings_assignment, build)
+        self.assertLess(build.index(settings_assignment), build.index(collectstatic))
+
 
 class LanHttpsDeploymentTests(SimpleTestCase):
     def test_reverse_proxy_headers_are_trusted_only_when_explicitly_enabled(self):
