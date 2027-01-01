@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
