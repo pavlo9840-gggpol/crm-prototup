@@ -36,9 +36,12 @@ try {
 
 try { $Host.UI.RawUI.WindowTitle = 'Kramo CRM — встановлення' } catch { }
 try {
-    Start-Transcript -LiteralPath $InstallLog -Append -ErrorAction Stop | Out-Null
+    # Keep PowerShell's transcript separate from structured installer events.
+    # Start-Transcript holds an exclusive file handle on Windows PowerShell 5.1;
+    # writing Add-Content to the same file causes intermittent sharing violations.
+    Start-Transcript -LiteralPath $ConsoleLog -Append -ErrorAction Stop | Out-Null
 } catch {
-    Add-Content -LiteralPath $InstallLog -Value ("[{0}] Transcript initialization failed: {1}" -f (Get-Date -Format o), $_.Exception.Message) -Encoding UTF8 -ErrorAction SilentlyContinue
+    Add-Content -LiteralPath $InstallLog -Value ("[{0}] Transcript initialization failed ({1}): {2}" -f (Get-Date -Format o), $ConsoleLog, $_.Exception.Message) -Encoding UTF8 -ErrorAction SilentlyContinue
 }
 function Write-KramoInstallFailure([string]$Message) {
     $Entry = "[{0}] INSTALL FAILURE: {1}" -f (Get-Date -Format o), $Message
@@ -334,6 +337,19 @@ Set-Content -Path (Join-Path $ServiceHome 'KramoService.xml') -Value $ServiceXml
 
 # Apply and verify ACLs with icacls.exe. This avoids importing
 # Microsoft.PowerShell.Security/Get-Acl and is compatible with Windows PowerShell 5.1.
+# /findsid's human-readable label is localized by Windows (SID Found / Найден SID /
+# Знайдено SID). The target path is stable across locales, so verify that instead.
+function Test-KramoIcaclsFindSidResult([string]$OutputText, [string]$TargetPath, [int]$ExitCode) {
+    if ($ExitCode -ne 0 -or [string]::IsNullOrWhiteSpace($OutputText) -or [string]::IsNullOrWhiteSpace($TargetPath)) {
+        return $false
+    }
+    $NormalizedTarget = [System.IO.Path]::GetFullPath($TargetPath).TrimEnd([char]92, [char]47)
+    if ([string]::IsNullOrWhiteSpace($NormalizedTarget)) {
+        $NormalizedTarget = [System.IO.Path]::GetPathRoot([System.IO.Path]::GetFullPath($TargetPath))
+    }
+    return ($OutputText.IndexOf($NormalizedTarget, [StringComparison]::OrdinalIgnoreCase) -ge 0)
+}
+
 function Invoke-KramoIcacls([string]$Step, [string[]]$Arguments, [string[]]$RequiredSids) {
     try {
         $Output = @(& "$env:SystemRoot\System32\icacls.exe" @Arguments 2>&1)
@@ -343,15 +359,16 @@ function Invoke-KramoIcacls([string]$Step, [string[]]$Arguments, [string[]]$Requ
             throw ("icacls.exe exited with code {0}: {1}" -f $ExitCode, $OutputText)
         }
         foreach ($Sid in $RequiredSids) {
-            # /findsid reports a localized path ("SID Found: C:\\..."), not
-            # necessarily the SID text itself. Its exit code and explicit
-            # "SID Found:" record are the authoritative result.
+            # /findsid's label is localized; only match the exact queried path.
+            # Each call queries one SID, so a returned target path confirms that SID.
             $FindOutput = @(& "$env:SystemRoot\System32\icacls.exe" $Arguments[0] /findsid ("*" + $Sid) 2>&1)
             $FindExitCode = $LASTEXITCODE
             $FindText = ($FindOutput | Out-String).Trim()
-            if ($FindExitCode -ne 0 -or $FindText -notmatch '(?im)^SID Found:') {
-                throw ("Required ACL SID {0} was not confirmed (exit {1}). icacls output: {2}" -f $Sid, $FindExitCode, $FindText)
+            if (-not (Test-KramoIcaclsFindSidResult -OutputText $FindText -TargetPath $Arguments[0] -ExitCode $FindExitCode)) {
+                throw ("Required ACL SID {0} was not confirmed for path '{1}' (exit {2}). icacls output: {3}" -f $Sid, $Arguments[0], $FindExitCode, $FindText)
             }
+            $VerifyEntry = "[{0}] ACL SID verified | Step={1} | SID={2} | Path={3} | Output={4}" -f (Get-Date -Format o), $Step, $Sid, $Arguments[0], $FindText
+            Add-Content -LiteralPath $InstallLog -Value $VerifyEntry -Encoding UTF8 -ErrorAction SilentlyContinue
         }
         $Entry = "[{0}] ACL OK | Step={1} | ExitCode={2} | Output={3}" -f (Get-Date -Format o), $Step, $ExitCode, $OutputText
         Add-Content -LiteralPath $InstallLog -Value $Entry -Encoding UTF8 -ErrorAction SilentlyContinue
