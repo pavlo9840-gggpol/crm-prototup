@@ -1,0 +1,33 @@
+name: Kramo Windows PowerShell 5.1 ACL regression
+
+on:
+  push:
+    branches:
+      - copilot/publish-kramo-beta-work
+    paths:
+      - deploy/windows/install.ps1
+      - deploy/windows/tests/test-acl-localization.ps1
+      - .github/workflows/kramo-acl-localization.yml
+  pull_request:
+    paths:
+      - deploy/windows/install.ps1
+      - deploy/windows/tests/test-acl-localization.ps1
+      - .github/workflows/kramo-acl-localization.yml
+
+jobs:
+  acl-localization:
+    name: PowerShell 5.1 locale regression
+    runs-on: windows-2022
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+      - name: Confirm Windows PowerShell version
+        shell: powershell
+        run: |
+          $PSVersionTable.PSVersion.ToString()
+          if ($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -ne 1) {
+            throw "Expected Windows PowerShell 5.1, got $($PSVersionTable.PSVersion)"
+          }
+      - name: Test English, Russian and Ukrainian icacls output handling
+        shell: powershell
+        run: .\deploy\windows\tests\test-acl-localization.ps1
