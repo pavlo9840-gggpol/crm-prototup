@@ -19,6 +19,7 @@ class ProductFormUxTest(TestCase):
         StaffMembership.objects.create(company=self.company, user=cash, role="cashier")
         self.adm, self.cash = self.client, self.client_class()
         self.adm.login(username="admin", password="x")
+        self.adm.post("/navigation/mode/", {"mode": "manager"})
         self.cash.login(username="cash", password="x")
         MarkupTier.objects.create(company=self.company, name="Роздріб", percent=30, is_default=True)
         MarkupTier.objects.create(company=self.company, name="СТО", percent=15)

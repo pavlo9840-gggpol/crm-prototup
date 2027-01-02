@@ -146,7 +146,7 @@ def _make_item(sale, p, q, pr, x, done):
 
 
 def _consume_batches(product, quantity, sale_item, user=None):
-    """FIFO by expiry/receipt. Creates a legacy batch for pre-feature stock once."""
+    """Consume earliest-expiring available lots first, then receipt order; preserve legacy stock."""
     product = Product.objects.get(pk=product.pk, company_id=product.company_id)
     if product.tracking_mode not in {"batch", "expiry"}:
         return
@@ -655,42 +655,141 @@ def apply_adjustment(user, adj_form, company=None):
 @transaction.atomic
 def approve_inventory_count(user, inventory_count, company):
     """Затверджує підраховані рядки і проводить різниці через єдиний журнал руху."""
-    from .models import InventoryCount, InventoryCountItem
+    from .models import InventoryCount, InventoryCountBatchItem, InventoryCountItem
 
     count = InventoryCount.objects.select_for_update().get(pk=inventory_count.pk, company=company)
     if count.status != InventoryCount.DRAFT:
         raise StockError("Цю інвентаризацію вже затверджено або вона недоступна для змін.")
     items = list(InventoryCountItem.objects.select_for_update().filter(
         inventory_count=count, company=company, counted_quantity__isnull=False
-    ).select_related("product").order_by("product_id"))
-    if not items:
+    ).order_by("product_id"))
+    batch_items = list(InventoryCountBatchItem.objects.select_for_update().filter(
+        inventory_count=count, company=company, counted_quantity__isnull=False
+    ).order_by("product_id", "batch_id", "pk"))
+    if not items and not batch_items:
         raise StockError("Спочатку внесіть фактичну кількість хоча б для одного товару.")
 
+    product_ids = {item.product_id for item in items}
+    product_ids.update(item.product_id for item in batch_items)
+    products = {
+        product.pk: product
+        for product in Product.objects.select_for_update().filter(
+            pk__in=product_ids, company=company
+        ).order_by("pk")
+    }
+    if len(products) != len(product_ids):
+        raise StockError("Один із товарів інвентаризації недоступний для цього магазину.")
+
+    batch_ids = {item.batch_id for item in batch_items if item.batch_id}
+    batches = {
+        batch.pk: batch
+        for batch in StockBatch.objects.select_for_update().filter(
+            pk__in=batch_ids, company=company
+        ).order_by("pk")
+    }
+    if len(batches) != len(batch_ids):
+        raise StockError("Одна з партій інвентаризації недоступна для цього магазину.")
+
+    deltas = {}
+    movement_entries = []
     for item in items:
-        product = Product.objects.select_for_update().get(pk=item.product_id, company=company)
+        product = products[item.product_id]
         if product.tracking_mode != "none" or product.product_kind == "service":
             raise StockError(f"Товар «{product.name}» використовує спеціальний облік. Його не можна коригувати загальною інвентаризацією.")
         if item.counted_quantity < 0:
             raise StockError(f"Фактична кількість товару «{product.name}» не може бути від'ємною.")
-        reserved = _reserved_stock(product)
-        if item.counted_quantity < reserved:
-            raise StockError(
-                f"Для товару «{product.name}» зарезервовано {reserved.normalize():f}. "
-                "Скасуйте або завершіть відкладені чеки перед затвердженням меншого залишку."
-            )
         later_movements = StockMovement.objects.filter(
             company=company, product=product, created_at__gt=count.created_at
         ).aggregate(total=models.Sum("quantity_change"))["total"] or D0
         book_quantity = item.expected_quantity + later_movements
         item.book_quantity_at_approval = book_quantity
         delta = item.counted_quantity - book_quantity
+        deltas[product.pk] = deltas.get(product.pk, D0) + delta
         if delta:
-            movement_type = "surplus" if delta > 0 else "shortage"
-            add_movement(
-                product, delta, movement_type, count.number, user,
-                note=f"Інвентаризація {count.number}: облік {book_quantity} → факт {item.counted_quantity}",
+            movement_entries.append((
+                product.pk, delta,
+                f"Інвентаризація {count.number}: облік {book_quantity} → факт {item.counted_quantity}",
+            ))
+
+    new_batch_keys = set()
+    for item in batch_items:
+        product = products[item.product_id]
+        if product.tracking_mode not in {"batch", "expiry"} or product.product_kind == "service":
+            raise StockError(f"Товар «{product.name}» більше не використовує партійний облік.")
+        if item.counted_quantity < 0 or item.counted_quantity > Decimal("999999999.999"):
+            raise StockError(f"Фактична кількість партії товару «{product.name}» має бути від 0 до 999999999.999.")
+        if item.batch_id:
+            batch = batches[item.batch_id]
+            if batch.product_id != product.pk:
+                raise StockError(f"Партія «{batch.batch_number or batch.pk}» належить іншому товару.")
+            book_quantity = batch.remaining_quantity
+        else:
+            if not item.batch_number.strip():
+                raise StockError(f"Для нової партії товару «{product.name}» вкажіть номер партії.")
+            if product.tracking_mode == "expiry" and not item.expiry_date:
+                raise StockError(f"Для нової партії товару «{product.name}» вкажіть термін придатності.")
+            batch_key = (product.pk, item.batch_number.strip(), item.expiry_date)
+            if batch_key in new_batch_keys:
+                raise StockError(f"Партію «{item.batch_number}» товару «{product.name}» додано двічі.")
+            new_batch_keys.add(batch_key)
+            if StockBatch.objects.select_for_update().filter(
+                company=company, product=product, batch_number=item.batch_number,
+                expiry_date=item.expiry_date,
+            ).exists():
+                raise StockError(
+                    f"Партія «{item.batch_number}» товару «{product.name}» уже зареєстрована. "
+                    "Оновіть інвентаризацію та перерахуйте її наявний рядок."
+                )
+            book_quantity = D0
+        item.book_quantity_at_approval = book_quantity
+        delta = item.counted_quantity - book_quantity
+        deltas[product.pk] = deltas.get(product.pk, D0) + delta
+        if delta:
+            movement_entries.append((
+                product.pk, delta,
+                f"Інвентаризація {count.number}, партія {item.batch_number or item.batch_id}: "
+                f"облік {book_quantity} → факт {item.counted_quantity}",
+            ))
+
+    for product_id, delta in deltas.items():
+        product = products[product_id]
+        resulting_stock = product.current_stock + delta
+        reserved = _reserved_stock(product)
+        if resulting_stock < reserved:
+            raise StockError(
+                f"Для товару «{product.name}» зарезервовано {reserved.normalize():f}. "
+                "Скасуйте або завершіть відкладені чеки перед затвердженням меншого залишку."
             )
+
+    for item in batch_items:
+        if item.batch_id:
+            batch = batches[item.batch_id]
+            batch.remaining_quantity = item.counted_quantity
+            batch.save(update_fields=["remaining_quantity"])
+        elif item.counted_quantity > 0:
+            batch = StockBatch.objects.create(
+                company=company, product=products[item.product_id],
+                batch_number=item.batch_number, expiry_date=item.expiry_date,
+                received_quantity=item.counted_quantity,
+                remaining_quantity=item.counted_quantity, cost_price=item.cost_price,
+            )
+            item.batch = batch
+
+    for product_id, delta in deltas.items():
+        if delta:
+            product = products[product_id]
+            if product.current_stock + delta < 0:
+                raise StockError(f"Інвентаризація не може зменшити залишок товару «{product.name}» нижче нуля.")
+
+    for product_id, delta, note in sorted(movement_entries, key=lambda entry: (entry[0], entry[1] < 0)):
+        product = products[product_id]
+        movement_type = "surplus" if delta > 0 else "shortage"
+        add_movement(product, delta, movement_type, count.number, user, note=note)
+
     InventoryCountItem.objects.bulk_update(items, ["book_quantity_at_approval"])
+    InventoryCountBatchItem.objects.bulk_update(
+        batch_items, ["batch", "book_quantity_at_approval"]
+    )
     count.status = InventoryCount.APPROVED
     count.approved_by = user
     count.approved_at = timezone.now()

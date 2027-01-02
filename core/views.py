@@ -23,7 +23,7 @@ from django.views.decorators.http import require_POST
 from . import cash as cashlib, pricing, services
 from .forms import AdjustForm, BusinessProfileForm, CategoryForm, CompanyForm, CustomerForm, ProductForm, SupplierForm, WarrantyClaimCreateForm, WarrantyClaimUpdateForm
 from .models import (BankAccount, CashOperation, CompanySettings, Category, Customer, CustomerCar, MarkupTier, PriceHistory, Product,
-                     Purchase, PurchaseItem, PurchaseOrder, PurchaseOrderItem, Sale, SaleItem, SaleReturn, Shift, StockMovement, Supplier, SupplierItem, PriceRule, PayPlan, ProductBarcode, StockBatch, StockSerialUnit, WarrantyClaim, InventoryCount, InventoryCountItem, SettlementPayment, SupplierClaim, SupplierReturn, SupplierCompensation, SupplierReplacementReceipt)
+                     Purchase, PurchaseItem, PurchaseOrder, PurchaseOrderItem, Sale, SaleItem, SaleReturn, Shift, StockMovement, Supplier, SupplierItem, PriceRule, PayPlan, ProductBarcode, StockBatch, StockSerialUnit, WarrantyClaim, InventoryCount, InventoryCountItem, InventoryCountBatchItem, SettlementPayment, SupplierClaim, SupplierReturn, SupplierCompensation, SupplierReplacementReceipt)
 from .models import norm_plate, norm_sku
 from .services import StockError
 from .tenant_context import company_queryset, company_required
@@ -485,7 +485,7 @@ def purchase_recommendations(request):
     )
     pending_by_product = {row["product_id"]: max(D0, row["qty"] or D0) for row in pending}
     rows, total_units, total_cost = [], D0, D0
-    for product in products:
+    for product in products.iterator():
         sold_qty = sold_by_product.get(product.pk, D0)
         daily_qty = sold_qty / Decimal(period_days)
         target_stock = daily_qty * Decimal(target_days) + (product.min_stock or D0)
@@ -1798,15 +1798,44 @@ def inventory_count_new(request):
             note=(request.POST.get("note") or "").strip()[:2000],
         )
         products = Product.objects.select_for_update().filter(
-            company=request.company, is_active=True, product_kind="goods", tracking_mode="none"
+            company=request.company, is_active=True, product_kind="goods",
+            tracking_mode__in=("none", "batch", "expiry"),
         ).order_by("pk")
-        InventoryCountItem.objects.bulk_create([
-            InventoryCountItem(
-                company=request.company, inventory_count=count, product=product,
-                expected_quantity=product.current_stock,
-            ) for product in products.iterator()
-        ], batch_size=500)
-    messages.success(request, f"Створено {count.number}. До документа додано товари зі звичайним складським обліком.")
+        regular_items = []
+        batch_items = []
+        for product in products:
+            if product.tracking_mode == "none":
+                regular_items.append(InventoryCountItem(
+                    company=request.company, inventory_count=count, product=product,
+                    expected_quantity=product.current_stock,
+                ))
+                continue
+            batches = list(StockBatch.objects.select_for_update().filter(
+                company=request.company, product=product
+            ).order_by("pk"))
+            tracked_quantity = sum((batch.remaining_quantity for batch in batches), D0)
+            legacy_quantity = product.current_stock - tracked_quantity
+            if legacy_quantity > 0:
+                legacy = StockBatch.objects.create(
+                    company=request.company, product=product, batch_number="LEGACY",
+                    received_quantity=legacy_quantity, remaining_quantity=legacy_quantity,
+                    cost_price=product.cost_price,
+                )
+                batches.append(legacy)
+            batch_items.extend(
+                InventoryCountBatchItem(
+                    company=request.company, inventory_count=count, product=product, batch=batch,
+                    batch_number=batch.batch_number, expiry_date=batch.expiry_date,
+                    cost_price=batch.cost_price, expected_quantity=batch.remaining_quantity,
+                )
+                for batch in batches if batch.remaining_quantity > 0
+            )
+        InventoryCountItem.objects.bulk_create(regular_items, batch_size=500)
+        InventoryCountBatchItem.objects.bulk_create(batch_items, batch_size=500)
+    messages.success(
+        request,
+        f"Створено {count.number}. Додано товари зі звичайним обліком і наявні складські партії.",
+    )
     return redirect("inventory_count_detail", pk=count.pk)
 
 
@@ -1829,6 +1858,64 @@ def inventory_count_detail(request, pk):
                 return redirect("inventory_count_detail", pk=count.pk)
             except StockError as exc:
                 messages.error(request, str(exc))
+        elif request.POST.get("action") == "add_batch":
+            product_id = request.POST.get("product")
+            product = Product.objects.filter(
+                company=request.company, pk=product_id, is_active=True,
+                product_kind="goods", tracking_mode__in=("batch", "expiry"),
+            ).first()
+            batch_number = (request.POST.get("batch_number") or "").strip()[:80]
+            raw_expiry = (request.POST.get("expiry_date") or "").strip()
+            raw_cost = (request.POST.get("cost_price") or "").strip()
+            raw_quantity = (request.POST.get("counted_quantity") or "").strip()
+            expiry_date = None
+            if raw_expiry:
+                try:
+                    expiry_date = date.fromisoformat(raw_expiry)
+                except ValueError:
+                    messages.error(request, "Некоректна дата терміну придатності.")
+                    return redirect("inventory_count_detail", pk=count.pk)
+            cost_price = dec(raw_cost, product.cost_price if product else None)
+            counted_quantity = dec(raw_quantity)
+            if not product:
+                messages.error(request, "Оберіть активний товар із партійним обліком.")
+            elif not batch_number:
+                messages.error(request, "Для нової партії вкажіть номер.")
+            elif product.tracking_mode == "expiry" and not expiry_date:
+                messages.error(request, "Для товару з обліком терміну придатності дата обов’язкова.")
+            elif cost_price is None or cost_price < 0 or cost_price > Decimal("9999999999.99"):
+                messages.error(request, "Собівартість партії має бути від 0 до 9999999999.99.")
+            elif counted_quantity is None or counted_quantity < 0 or counted_quantity > Decimal("999999999.999"):
+                messages.error(request, "Фактична кількість партії має бути від 0 до 999999999.999.")
+            elif InventoryCountBatchItem.objects.filter(
+                inventory_count=count, company=request.company, product=product,
+                batch_number=batch_number, expiry_date=expiry_date,
+            ).exists():
+                messages.error(request, "Така партія вже є в інвентаризації. Внесіть кількість у її рядок.")
+            else:
+                existing_batches = list(StockBatch.objects.filter(
+                    company=request.company, product=product, batch_number=batch_number,
+                    expiry_date=expiry_date,
+                ).order_by("pk")[:2])
+                if len(existing_batches) > 1:
+                    messages.error(request, "Знайдено кілька партій із такими даними. Виберіть наявний рядок інвентаризації.")
+                else:
+                    batch = existing_batches[0] if existing_batches else None
+                    if cost_price != cost_price.quantize(Decimal("0.01")):
+                        messages.error(request, "Собівартість партії має містити не більше двох знаків після коми.")
+                        return redirect("inventory_count_detail", pk=count.pk)
+                    if counted_quantity != counted_quantity.quantize(Decimal("0.001")):
+                        messages.error(request, "Кількість партії має містити не більше трьох знаків після коми.")
+                        return redirect("inventory_count_detail", pk=count.pk)
+                    InventoryCountBatchItem.objects.create(
+                        company=request.company, inventory_count=count, product=product,
+                        batch=batch, batch_number=batch_number, expiry_date=expiry_date,
+                        cost_price=batch.cost_price if batch else cost_price,
+                        expected_quantity=batch.remaining_quantity if batch else D0,
+                        counted_quantity=counted_quantity, counted_at=timezone.now(),
+                    )
+                    messages.success(request, f"Партію «{batch_number}» додано до інвентаризації.")
+            return redirect("inventory_count_detail", pk=count.pk)
         else:
             items = InventoryCountItem.objects.filter(inventory_count=count, company=request.company).select_related("product")
             updates = []
@@ -1848,8 +1935,32 @@ def inventory_count_detail(request, pk):
                     item.counted_quantity = value
                     item.counted_at = timezone.now()
                 updates.append(item)
+            batch_items = InventoryCountBatchItem.objects.filter(
+                inventory_count=count, company=request.company
+            ).select_related("product")
+            batch_updates = []
+            for item in batch_items:
+                key = f"counted_batch_{item.pk}"
+                if key not in request.POST:
+                    continue
+                raw = (request.POST.get(key) or "").strip().replace(",", ".")
+                if not raw:
+                    item.counted_quantity = None
+                    item.counted_at = None
+                else:
+                    value = dec(raw)
+                    if value is None or value < 0 or value > Decimal("999999999.999") or value != value.quantize(Decimal("0.001")):
+                        messages.error(request, f"Некоректна кількість для партії «{item.batch_number or item.batch_id}».")
+                        return redirect("inventory_count_detail", pk=count.pk)
+                    item.counted_quantity = value
+                    item.counted_at = timezone.now()
+                batch_updates.append(item)
             if updates:
                 InventoryCountItem.objects.bulk_update(updates, ["counted_quantity", "counted_at"])
+            if batch_updates:
+                InventoryCountBatchItem.objects.bulk_update(
+                    batch_updates, ["counted_quantity", "counted_at"]
+                )
             barcode = (request.POST.get("barcode") or "").strip()
             if barcode:
                 product = Product.objects.filter(company=request.company).filter(
@@ -1861,13 +1972,28 @@ def inventory_count_detail(request, pk):
                     item = InventoryCountItem.objects.filter(
                         inventory_count=count, company=request.company, product=product
                     ).first()
-                    if not item:
-                        messages.error(request, f"Товар «{product.name}» не входить до цього документа. Перевірте тип складського обліку.")
-                    else:
-                        item.counted_quantity = (item.counted_quantity or Decimal("0")) + Decimal("1")
+                    batch_rows = InventoryCountBatchItem.objects.filter(
+                        inventory_count=count, company=request.company, product=product
+                    )
+                    if item:
+                        item.counted_quantity = (item.counted_quantity or D0) + Decimal("1")
                         item.counted_at = timezone.now()
                         item.save(update_fields=["counted_quantity", "counted_at"])
                         messages.success(request, f"{product.name}: зафіксовано {item.counted_quantity}.")
+                    elif batch_rows.count() == 1:
+                        batch_item = batch_rows.first()
+                        batch_item.counted_quantity = (batch_item.counted_quantity or D0) + Decimal("1")
+                        batch_item.counted_at = timezone.now()
+                        batch_item.save(update_fields=["counted_quantity", "counted_at"])
+                        messages.success(
+                            request,
+                            f"{product.name}, партія {batch_item.batch_number or batch_item.batch_id}: "
+                            f"зафіксовано {batch_item.counted_quantity}.",
+                        )
+                    elif batch_rows.exists():
+                        messages.error(request, f"Для товару «{product.name}» виберіть партію і внесіть її фактичну кількість вручну.")
+                    else:
+                        messages.error(request, f"Товар «{product.name}» не входить до цього документа. Перевірте тип складського обліку.")
             else:
                 messages.success(request, "Підраховані кількості збережено.")
         return redirect("inventory_count_detail", pk=count.pk)
@@ -1875,6 +2001,9 @@ def inventory_count_detail(request, pk):
     items = InventoryCountItem.objects.filter(
         inventory_count=count, company=request.company
     ).select_related("product")
+    batch_items = InventoryCountBatchItem.objects.filter(
+        inventory_count=count, company=request.company
+    ).select_related("product", "batch")
     q = request.GET.get("q", "").strip()
     status = request.GET.get("status", "all")
     if q:
@@ -1882,35 +2011,59 @@ def inventory_count_detail(request, pk):
             Q(product__name__icontains=q) | Q(product__sku__icontains=q)
             | Q(product__barcode__icontains=q) | Q(product__extra_barcodes__barcode__icontains=q)
         ).distinct()
+        batch_items = batch_items.filter(
+            Q(product__name__icontains=q) | Q(product__sku__icontains=q)
+            | Q(product__barcode__icontains=q) | Q(product__extra_barcodes__barcode__icontains=q)
+            | Q(batch_number__icontains=q)
+        ).distinct()
     all_items = InventoryCountItem.objects.filter(inventory_count=count, company=request.company)
+    all_batch_items = InventoryCountBatchItem.objects.filter(inventory_count=count, company=request.company)
     if status == "counted":
         items = items.filter(counted_quantity__isnull=False)
+        batch_items = batch_items.filter(counted_quantity__isnull=False)
     elif status == "pending":
         items = items.filter(counted_quantity__isnull=True)
+        batch_items = batch_items.filter(counted_quantity__isnull=True)
     elif status in ("difference", "surplus", "shortage"):
         items = items.filter(counted_quantity__isnull=False)
+        batch_items = batch_items.filter(counted_quantity__isnull=False)
         baseline = "book_quantity_at_approval" if count.status == InventoryCount.APPROVED else "expected_quantity"
         if status == "surplus":
             items = items.filter(**{f"counted_quantity__gt": F(baseline)})
+            batch_items = batch_items.filter(**{f"counted_quantity__gt": F(baseline)})
         elif status == "shortage":
             items = items.filter(**{f"counted_quantity__lt": F(baseline)})
+            batch_items = batch_items.filter(**{f"counted_quantity__lt": F(baseline)})
         else:
             items = items.exclude(counted_quantity=F(baseline))
-    summary = all_items.aggregate(
-        total=Count("pk"), counted=Count("pk", filter=Q(counted_quantity__isnull=False)),
-    )
+            batch_items = batch_items.exclude(counted_quantity=F(baseline))
+    summary = {
+        "total": all_items.count() + all_batch_items.count(),
+        "counted": all_items.filter(counted_quantity__isnull=False).count()
+        + all_batch_items.filter(counted_quantity__isnull=False).count(),
+    }
     baseline_field = "book_quantity_at_approval" if count.status == InventoryCount.APPROVED else "expected_quantity"
-    counted_rows = all_items.filter(counted_quantity__isnull=False).values("counted_quantity", baseline_field)
     surplus = shortage = D0
-    for row in counted_rows:
+    for row in all_items.filter(counted_quantity__isnull=False).values("counted_quantity", baseline_field):
+        delta = row["counted_quantity"] - (row[baseline_field] or D0)
+        if delta > 0:
+            surplus += delta
+        elif delta < 0:
+            shortage += abs(delta)
+    for row in all_batch_items.filter(counted_quantity__isnull=False).values("counted_quantity", baseline_field):
         delta = row["counted_quantity"] - (row[baseline_field] or D0)
         if delta > 0:
             surplus += delta
         elif delta < 0:
             shortage += abs(delta)
     summary.update({"surplus": surplus, "shortage": shortage, "net_difference": surplus - shortage})
+    batch_products = Product.objects.filter(
+        company=request.company, is_active=True, product_kind="goods",
+        tracking_mode__in=("batch", "expiry"),
+    ).order_by("name", "sku")
     return render(request, "core/inventory_count_detail.html", {
-        "count": count, "items": items[:1000], "q": q, "status": status, "summary": summary,
+        "count": count, "items": items[:1000], "batch_items": batch_items[:1000],
+        "batch_products": batch_products, "q": q, "status": status, "summary": summary,
     })
 
 
@@ -1922,8 +2075,12 @@ def inventory_count_print(request, pk):
     items = InventoryCountItem.objects.filter(
         inventory_count=count, company=request.company
     ).select_related("product")
+    batch_items = InventoryCountBatchItem.objects.filter(
+        inventory_count=count, company=request.company
+    ).select_related("product", "batch")
     return render(request, "core/inventory_count_print.html", {
-        "count": count, "items": items, "printed_at": timezone.now(),
+        "count": count, "items": items, "batch_items": batch_items,
+        "regular_item_count": items.count(), "printed_at": timezone.now(),
     })
 
 

@@ -843,6 +843,39 @@ class InventoryCountItem(models.Model):
         return self.counted_quantity - baseline
 
 
+class InventoryCountBatchItem(models.Model):
+    company = models.ForeignKey("Company", on_delete=models.PROTECT, related_name="+")
+    inventory_count = models.ForeignKey(InventoryCount, on_delete=models.CASCADE, related_name="batch_items")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, related_name="inventory_count_batch_items")
+    batch = models.ForeignKey(StockBatch, null=True, blank=True, on_delete=models.PROTECT,
+                              related_name="inventory_count_items")
+    batch_number = models.CharField("Номер партії", max_length=80, blank=True)
+    expiry_date = models.DateField("Термін придатності", null=True, blank=True)
+    cost_price = models.DecimalField("Собівартість одиниці", max_digits=12, decimal_places=2, default=0)
+    expected_quantity = models.DecimalField(max_digits=14, decimal_places=3)
+    counted_quantity = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
+    book_quantity_at_approval = models.DecimalField(max_digits=14, decimal_places=3, null=True, blank=True)
+    counted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["product__name", "product__sku", "expiry_date", "batch_number", "pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["inventory_count", "batch"],
+                condition=models.Q(batch__isnull=False),
+                name="uniq_inventory_count_batch",
+            ),
+        ]
+        indexes = [models.Index(fields=["company", "inventory_count"], name="inv_count_batch_company_idx")]
+
+    @property
+    def difference(self):
+        if self.counted_quantity is None:
+            return None
+        baseline = self.book_quantity_at_approval if self.book_quantity_at_approval is not None else self.expected_quantity
+        return self.counted_quantity - baseline
+
+
 class StockMovement(models.Model):
     company = models.ForeignKey("Company", null=True, blank=True, on_delete=models.PROTECT, related_name="+", db_index=True)
     TYPES = [

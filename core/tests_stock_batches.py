@@ -15,7 +15,7 @@ from core.tests_tenant_helpers import create_test_company
 D = Decimal
 
 
-class StockBatchFifoTests(TestCase):
+class StockBatchFefoTests(TestCase):
     def setUp(self):
         User = get_user_model()
         self.user = User.objects.create_superuser("batch-owner", "", "secret")
@@ -80,25 +80,25 @@ class StockBatchFifoTests(TestCase):
         self.product.refresh_from_db()
         self.assertEqual(self.product.current_stock, D("0"))
 
-    def test_checkout_consumes_fifo_and_return_restores_original_batch(self):
+    def test_checkout_uses_fefo_even_when_receipt_order_differs_and_return_restores_batch(self):
         today = timezone.localdate()
-        self.purchase("3", "20", "EARLY", today + timedelta(days=5))
-        self.purchase("5", "24", "LATE", today + timedelta(days=20))
-        sale = self.checkout("4")
+        self.purchase("3", "20", "RECEIVED-FIRST", today + timedelta(days=20))
+        self.purchase("5", "24", "EXPIRES-FIRST", today + timedelta(days=5))
+        sale = self.checkout("6")
         item = sale.items.get()
         allocations = list(item.batch_allocations.select_related("batch").order_by("pk"))
         self.assertEqual([(a.batch.batch_number, a.quantity) for a in allocations],
-                         [("EARLY", D("3")), ("LATE", D("1"))])
-        self.assertEqual(item.cost_price, D("21.00"))
-        early = StockBatch.objects.get(batch_number="EARLY")
-        late = StockBatch.objects.get(batch_number="LATE")
-        self.assertEqual((early.remaining_quantity, late.remaining_quantity), (D("0"), D("4")))
+                         [("EXPIRES-FIRST", D("5")), ("RECEIVED-FIRST", D("1"))])
+        self.assertEqual(item.cost_price, D("23.33"))
+        received_first = StockBatch.objects.get(batch_number="RECEIVED-FIRST")
+        expires_first = StockBatch.objects.get(batch_number="EXPIRES-FIRST")
+        self.assertEqual((received_first.remaining_quantity, expires_first.remaining_quantity), (D("2"), D("0")))
 
         services.create_return(self.user, sale, {item.pk: D("2")}, company=self.company)
-        early.refresh_from_db()
-        late.refresh_from_db()
+        received_first.refresh_from_db()
+        expires_first.refresh_from_db()
         allocations[0].refresh_from_db()
-        self.assertEqual((early.remaining_quantity, late.remaining_quantity), (D("2"), D("4")))
+        self.assertEqual((received_first.remaining_quantity, expires_first.remaining_quantity), (D("2"), D("2")))
         self.assertEqual(allocations[0].returned_quantity, D("2"))
 
     def test_expired_batches_are_not_sold(self):

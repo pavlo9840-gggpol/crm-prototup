@@ -182,6 +182,7 @@ class RatesPageTest(TestCase):
         self.company = create_test_company(admin, "Rates page shop", [(anna, "cashier")])
         self.adm, self.anna = self.client, self.client_class()
         self.adm.login(username="admin", password="x")
+        self.adm.post("/navigation/mode/", {"mode": "manager"})
         self.anna.login(username="anna", password="x")
 
     def fake(self, payloads):

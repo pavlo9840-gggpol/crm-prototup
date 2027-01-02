@@ -18,6 +18,19 @@
 <button class="btn">Фільтрувати</button>
 </form>
 {% if count.status == "draft" %}
+<form method="post" class="card" style="margin-bottom:12px">{% csrf_token %}
+  <input type="hidden" name="action" value="add_batch">
+  <h3>Додати знайдену партію</h3>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
+    <label>Товар<br><select name="product" required><option value="">Оберіть товар</option>{% for product in batch_products %}<option value="{{ product.pk }}">{{ product.name }} · {{ product.sku }}{% if product.tracking_mode == "expiry" %} · термін обов’язковий{% endif %}</option>{% endfor %}</select></label>
+    <label>Номер партії<br><input name="batch_number" maxlength="80" required></label>
+    <label>Термін придатності<br><input type="date" name="expiry_date"></label>
+    <label>Собівартість, грн<br><input type="number" min="0" step="0.01" name="cost_price" placeholder="З картки товару"></label>
+    <label>Фактична кількість<br><input type="number" min="0" max="999999999.999" step="0.001" name="counted_quantity" required></label>
+    <button class="btn">Додати партію</button>
+  </div>
+  <p class="muted">Для товарів з обліком терміну придатності дата обов’язкова. Нова партія з’явиться на складі лише після затвердження інвентаризації.</p>
+</form>
 <form method="post" class="card">{% csrf_token %}
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:14px">
     <label style="flex:1;min-width:220px">Сканер штрих-коду<br><input name="barcode" autofocus autocomplete="off" placeholder="Відскануйте код і натисніть Enter"></label>
@@ -31,12 +44,28 @@
   {% for item in items %}
   <tr>
     <td>{{ item.product.name }}</td><td>{{ item.product.sku }}{% if item.product.barcode %}<small style="display:block">{{ item.product.barcode }}</small>{% endif %}</td>
-    <td class="n">{{ item.expected_quantity|floatformat:"-3" }}</td>
+    <td class="n">{% if count.status == "approved" and item.book_quantity_at_approval is not None %}{{ item.book_quantity_at_approval|floatformat:"-3" }}{% else %}{{ item.expected_quantity|floatformat:"-3" }}{% endif %}</td>
     <td class="n"><input style="width:110px;text-align:right" type="number" min="0" step="0.001" name="counted_{{ item.pk }}" value="{{ item.counted_quantity|default_if_none:'' }}" placeholder="—"></td>
     <td class="n">{% if item.difference is not None %}{{ item.difference|floatformat:"-3" }}{% else %}—{% endif %}</td>
   </tr>
   {% empty %}<tr><td colspan="5">За цим фільтром товарів немає.</td></tr>{% endfor %}
   </tbody></table></div>
+  {% if batch_items %}
+  <h3 style="margin-top:20px">Партії та терміни придатності</h3>
+  <div style="overflow:auto">
+  <table style="width:100%">
+  <thead><tr><th>Товар</th><th>Партія</th><th>Термін придатності</th><th class="n">Обліковий залишок</th><th class="n">Фактично</th><th class="n">Різниця</th></tr></thead>
+  <tbody>{% for item in batch_items %}
+  <tr>
+    <td>{{ item.product.name }} <small>{{ item.product.sku }}</small></td>
+    <td>{{ item.batch_number|default:item.batch_id|default:"Нова партія" }}</td>
+    <td>{{ item.expiry_date|date:"d.m.Y"|default:"—" }}</td>
+    <td class="n">{% if count.status == "approved" and item.book_quantity_at_approval is not None %}{{ item.book_quantity_at_approval|floatformat:"-3" }}{% else %}{{ item.expected_quantity|floatformat:"-3" }}{% endif %}</td>
+    <td class="n"><input style="width:110px;text-align:right" type="number" min="0" max="999999999.999" step="0.001" name="counted_batch_{{ item.pk }}" value="{{ item.counted_quantity|default_if_none:'' }}" placeholder="—"></td>
+    <td class="n">{% if item.difference is not None %}{{ item.difference|floatformat:"-3" }}{% else %}—{% endif %}</td>
+  </tr>
+  {% endfor %}</tbody></table></div>
+  {% endif %}
   <button class="btn green" name="action" value="save" style="margin-top:14px">Зберегти підрахунок</button>
 </form>
 <form method="post" style="margin-top:12px" onsubmit="return confirm('Затвердити інвентаризацію? Зміни залишків буде записано в історію руху товарів.');">{% csrf_token %}
@@ -45,7 +74,8 @@
 {% else %}
 <div class="card" style="overflow:auto"><table style="width:100%">
 <thead><tr><th>Товар</th><th>Артикул</th><th class="n">Було</th><th class="n">Фактично</th><th class="n">Різниця</th></tr></thead>
-<tbody>{% for item in items %}<tr><td>{{ item.product.name }}</td><td>{{ item.product.sku }}</td><td class="n">{{ item.book_quantity_at_approval|default:item.expected_quantity|floatformat:"-3" }}</td><td class="n">{{ item.counted_quantity|default:"—" }}</td><td class="n">{{ item.difference|default:"—" }}</td></tr>{% empty %}<tr><td colspan="5">Немає позицій.</td></tr>{% endfor %}</tbody></table></div>
+<tbody>{% for item in items %}<tr><td>{{ item.product.name }}</td><td>{{ item.product.sku }}</td><td class="n">{% if item.book_quantity_at_approval is not None %}{{ item.book_quantity_at_approval|floatformat:"-3" }}{% else %}{{ item.expected_quantity|floatformat:"-3" }}{% endif %}</td><td class="n">{{ item.counted_quantity|default_if_none:"—" }}</td><td class="n">{% if item.difference is not None %}{{ item.difference|floatformat:"-3" }}{% else %}—{% endif %}</td></tr>{% endfor %}
+{% for item in batch_items %}<tr><td>{{ item.product.name }} · партія {{ item.batch_number|default:item.batch_id|default:"нова" }}{% if item.expiry_date %}<small> · до {{ item.expiry_date|date:"d.m.Y" }}</small>{% endif %}</td><td>{{ item.product.sku }}</td><td class="n">{% if item.book_quantity_at_approval is not None %}{{ item.book_quantity_at_approval|floatformat:"-3" }}{% else %}{{ item.expected_quantity|floatformat:"-3" }}{% endif %}</td><td class="n">{{ item.counted_quantity|default_if_none:"—" }}</td><td class="n">{% if item.difference is not None %}{{ item.difference|floatformat:"-3" }}{% else %}—{% endif %}</td></tr>{% empty %}{% if not items %}<tr><td colspan="5">Немає позицій.</td></tr>{% endif %}{% endfor %}</tbody></table></div>
 <p class="muted">Затвердив: {{ count.approved_by|default:"—" }}. Рух товарів збережено в журналі.</p>
 {% endif %}
 {% endblock %}

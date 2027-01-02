@@ -11,6 +11,7 @@ class ProductConditionTests(TestCase):
         self.company = Company.objects.create(name="Product conditions shop", slug="product-conditions-shop", owner=user)
         StaffMembership.objects.create(company=self.company, user=user, role="owner")
         self.client.force_login(user)
+        self.client.post("/navigation/mode/", {"mode": "manager"})
 
     def payload(self, **extra):
         data = {"brand": "TEST", "sku": "T-100", "name": "Гальмівні колодки", "condition": "new", "unit": "шт", "cost_price": "100", "price": "150", "min_stock": "0"}
