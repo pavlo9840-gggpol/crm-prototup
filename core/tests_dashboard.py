@@ -31,14 +31,17 @@ class UnifiedNavigationTests(TestCase):
     def test_staff_navigation_has_separate_manager_and_admin_workspaces(self):
         self.assertEqual(
             [group for group, _items in NAV_GROUPS["manager"]],
-            ["Огляд", "Продажі та закупівлі", "Товари та склад", "Фінанси"],
+            ["Огляд", "Продажі та закупівлі", "Товари та склад", "Постачальники та ціни", "Фінанси"],
         )
         routes = {route for _group, items in NAV_GROUPS["manager"] for _label, route in items}
         self.assertTrue({"purchase_list", "customer_list", "report_daily",
-                         "finance_ledger", "product_list", "category_list", "supplier_list"} <= routes)
+                         "finance_ledger", "product_list", "category_list", "supplier_list",
+                         "markup_list", "price_rules", "price_review", "product_import",
+                         "receive_home"} <= routes)
         self.assertEqual(
             {route for _label, route in NAV_GROUPS["admin"][0][1]},
-            {"user_list", "settings_home", "backup", "activate_license"},
+            {"user_list", "business_profile", "company_settings", "designer_home",
+             "design_settings", "backup", "activate_license"},
         )
 
     def test_sidebar_keeps_current_group_open_and_other_groups_collapsed_by_default(self):
