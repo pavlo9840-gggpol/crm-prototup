@@ -24,13 +24,65 @@
 .chg{font-size:34px;font-weight:700;color:var(--ok)}.plan span{display:inline-block;background:#e6f6ec;border-radius:8px;padding:4px 10px;margin:3px;font-size:16px}
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 20px;border-radius:10px;display:none;z-index:60}
 #ovl .chg{font-size:48px}
+
+/* Calm cashier workspace */
+.pos-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 0 14px;padding:0 2px}
+.pos-title-row{display:flex;align-items:center;gap:12px;min-width:0}
+.pos-home{white-space:nowrap;flex-shrink:0}
+.pos-heading h2{margin:0 0 3px;font-size:21px}
+.pos-heading p{margin:0;color:var(--mute);font-size:12px}
+.pos-shortcuts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pos-shortcuts span{padding:5px 8px;border:1px solid #e5e9ed;border-radius:7px;background:#fff;color:#788492;font-size:11px}
+.posgrid{grid-template-columns:minmax(440px,1.2fr) minmax(300px,.85fr);gap:16px;height:calc(100vh - 145px);min-height:510px}
+.left,.right{gap:12px}
+.pos-search-row{display:flex;align-items:center;gap:9px}
+#q{flex:1;min-width:0;font-size:18px;padding:13px 15px;border:1px solid #d9e1e7;border-radius:12px;background:#fff;box-shadow:0 1px 2px rgba(25,40,55,.025)}
+#q:focus{border-color:#91a8b8;box-shadow:0 0 0 3px rgba(73,107,131,.12)}
+.pos-drawer{white-space:nowrap;padding:9px 12px;border:1px solid #e4e9ed;background:#fff;color:#647383;border-radius:10px;font-size:12px}
+.pos-drawer b{color:#34495a;font-size:14px;font-variant-numeric:tabular-nums}
+.pos-repeat{white-space:nowrap;padding:10px 12px!important}
+.pos-hint{margin:-5px 2px 0;color:#9aa4af;font-size:11px}
+.cartbox{border:1px solid #e8ebef;box-shadow:0 1px 5px rgba(27,39,51,.025);padding:0}
+#cart th{background:#f8f9fa;color:#89939e}
+#cart td{padding:12px 11px}
+#cart tr.last td{background:#f5f8f9}
+#cart input{border-color:#e0e5ea;border-radius:7px}
+.qb button{border-color:#e0e5ea;color:#5b6977}
+.qb button:hover{background:#f1f5f7}
+.totals{border:1px solid #e8ebef;box-shadow:0 1px 5px rgba(27,39,51,.025);padding:16px}
+.big{font-size:36px;color:#2f4556;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.totals .row{gap:7px}
+.totals button.btn{padding:11px 17px}
+#go{background:#4e806b}
+#hold{background:#fff;color:#536779;box-shadow:inset 0 0 0 1px #dce4e9}
+#clear{background:#f7eeee;color:#a85f5a}
+#chips{gap:7px;padding:1px 0 3px}
+#chips button{border-color:#e1e6ea;background:#fff;color:#73808d;border-radius:8px;padding:7px 12px;font-size:12px}
+#chips button.on{background:#eaf0f3;color:#36576f;border-color:#d7e1e7}
+#tiles{gap:9px;padding:1px 2px 4px}
+.tile{border-color:#e5e9ed;border-radius:11px;padding:12px;min-height:88px;color:#536171;background:#fff;transition:border-color .15s,background .15s,transform .15s}
+.tile:hover{border-color:#a8bac7;background:#fbfcfd;box-shadow:0 3px 10px rgba(43,68,85,.06);transform:translateY(-1px)}
+.tile b{color:#3c596d;font-size:14px}
+.tile.zero{opacity:.48}
+#sugg .box{border-color:#e1e7ec;border-radius:12px;box-shadow:0 12px 30px rgba(30,46,60,.12)}
+#sugg .sec{background:#f6f8f9;color:#778391}
+#sugg .it.act,#sugg .it:hover{background:#eff4f6}
+.modal{background:rgba(31,43,54,.42);backdrop-filter:blur(2px)}
+.mbox{border:1px solid #e7ebef;border-radius:16px;box-shadow:0 20px 70px rgba(20,35,48,.2);padding:23px}
+.tabs button{border-color:#e2e7eb;color:#687684}
+.tabs button.on{background:#eaf0f3;color:#36576f;border-color:#d5e0e7}
+.den button{border-color:#e0e6ea;background:#f7f9fa;color:#536574}
+.chg{color:#4e806b}
+@media(max-width:1050px){.posgrid{grid-template-columns:minmax(0,1fr) minmax(260px,.8fr)}.pos-heading{align-items:flex-start}}
+@media(max-width:800px){.posgrid{height:auto;min-height:0;grid-template-columns:1fr}.right{min-height:240px}.pos-heading{display:block}.pos-shortcuts{justify-content:flex-start;margin-top:8px}.pos-search-row{flex-wrap:wrap}.pos-drawer{margin-left:auto}}
+@media(max-width:520px){.posgrid{display:flex;flex-direction:column}.left{min-height:620px}.right{min-height:260px}.big{font-size:30px}.pos-repeat{font-size:12px!important}}
 </style>
+<div class="pos-heading"><div class="pos-title-row">{% if can_manage_company %}<a class="btn gray sm pos-home" href="{% url 'dashboard' %}">← Головна</a>{% endif %}<div><h2>Каса</h2><p>Робоче місце касира · сканування, пошук і швидка оплата</p></div></div><div class="pos-shortcuts"><span>F2 · товар</span><span>F4 · клієнт</span><span>F6 · повтор</span><span>F8 · відкласти</span><span>F9 · оплата</span></div></div>
 <div class="posgrid"><section class="left">
-<div style="display:flex;gap:10px;align-items:center"><input id="q" placeholder="Скануйте / код / назва  •  3*код = 3 шт  •  F2" autocomplete="off" autofocus>
-<div class="tag" style="white-space:nowrap">У касі: <b id="drw">—</b> ₴</div></div>
+<div class="pos-search-row"><input id="q" placeholder="Скануйте штрихкод або введіть назву · 3*код = 3 шт" autocomplete="off" autofocus><button type="button" class="btn gray sm pos-repeat" id="repeat" disabled title="Повторити останній доданий товар (F6)">↻ Повторити</button><div class="pos-drawer">У касі <b id="drw">—</b> ₴</div></div><div class="pos-hint">Після додавання позиції курсор автоматично повертається до пошуку</div>
 <div id="sugg"><div class="box" id="sbox" style="display:none"></div></div>
 <div class="card cartbox"><table id="cart"><thead><tr><th>Товар<th class="n">Ціна<th class="n">К-сть<th class="n">Сума<th></tr></thead><tbody></tbody></table></div>
-<div class="card totals"><div>Позицій: <b id="cnt">0</b><br><span style="color:var(--mute)">Клієнт:</span> <b id="cust">Роздрібний покупець</b> <a href="#" id="nocust">×</a><div id="carbox" style="display:none;margin-top:4px"><span style="color:var(--mute)">Авто:</span> <select id="car" style="max-width:190px;font-size:13px;padding:3px 6px"></select> <button class="btn gray sm" id="newcar" type="button">＋ авто</button> <a class="btn gray sm" id="carparts" target="_blank" style="display:none" title="Підібрати деталі, що підходять до цього авто">🔧 підбір</a></div></div>
+<div class="card totals"><div>Позицій: <b id="cnt">0</b><br><span style="color:var(--mute)">Клієнт:</span> <b id="cust">Роздрібний покупець</b> <a href="#" id="nocust">×</a>{% if is_auto_parts %}<div id="carbox" style="display:none;margin-top:4px"><span style="color:var(--mute)">Авто:</span> <select id="car" style="max-width:190px;font-size:13px;padding:3px 6px"></select> <button class="btn gray sm" id="newcar" type="button">＋ авто</button> <a class="btn gray sm" id="carparts" target="_blank" style="display:none" title="Підібрати деталі, що підходять до цього авто">🔧 підбір</a></div>{% endif %}</div>
 <div class="big"><span id="total">0.00</span> ₴</div>
 <div class="row"><input id="cq" placeholder="Клієнт: тел./ім'я + Enter (F4)" style="flex:1"><button class="btn gray sm" id="newc">+ Новий</button><span id="cres"></span></div>
 <div class="row"><button class="btn green" id="go" style="flex:2">Оплата (F9)</button><button class="btn" id="hold" style="flex:1">Відкласти (F8)</button><button class="btn red" id="clear" style="flex:1">Скасувати</button></div>
@@ -38,8 +90,9 @@
 <section class="right"><div id="chips"></div><div id="tiles"></div></section></div>
 
 <div class="modal" id="pm"><div class="mbox"><h2 style="margin-top:0">Оплата: <span id="ptotal"></span> ₴</h2>
-<div class="tabs" id="tabs"><button data-m="cash" class="on">Готівка</button><button data-m="card">Картка</button><button data-m="mixed">Змішана</button></div>
+<div class="tabs" id="tabs"><button data-m="cash" class="on">Готівка</button><button data-m="card">Картка</button><button data-m="mixed">Змішана</button><button data-m="credit">У борг</button></div>
 <div id="cardrow" style="display:none;margin-bottom:8px">Карткою: <input id="cardin" type="number" step="0.01" min="0" style="width:120px"> Готівкою: <b id="cashdue"></b> ₴</div>
+<div id="creditinfo" style="display:none;padding:12px;background:#fff3d6;border-radius:8px;margin:8px 0">Буде створено продаж із заборгованістю клієнта. Оберіть клієнта перед підтвердженням. Гроші до касової шухляди не надходять.</div>
 <div id="cashbox"><label>Отримано від клієнта: <input id="recv" type="number" step="0.01" min="0" style="font-size:22px;width:170px;text-align:right"></label>
 <button class="btn gray sm" id="exact">Рівно</button> <button class="btn gray sm" id="rst">Скинути</button>
 <div class="den" id="den"></div><div id="rcounts" style="color:var(--mute);font-size:13px"></div>
@@ -56,14 +109,14 @@
 <script>
 const csrf=document.querySelector('meta[name=csrf]').content,$=id=>document.getElementById(id);
 const init=JSON.parse($('init').textContent);
-let moved=false,cart=init.cart,customer=init.customer,car=init.car||null,local=[],ext={analogs:[],suppliers:[]},lookupT,lookupSeq=0,lastId=null,mode='cash',counts={},drawer=init.drawer,tab=init.products.some(p=>p.f)?'fav':'all',act=0,cur=[];
+let moved=false,cart=init.cart,customer=init.customer,car=init.car||null,lastPicked=null,local=[],ext={analogs:[],suppliers:[]},lookupT,lookupSeq=0,lastId=null,mode='cash',counts={},drawer=init.drawer,tab=init.products.some(p=>p.f)?'fav':'all',act=0,cur=[];
 cart.forEach(l=>{if(!l.key)l.key='p'+l.id});const P=init.products,esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=x=>(Math.round(x*100)/100).toFixed(2),kop=x=>Math.round((+x||0)*100);
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2200)}
 function beep(f){try{const a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator();o.frequency.value=f||880;o.connect(a.destination);o.start();setTimeout(()=>{o.stop();a.close()},70)}catch(e){}}
 async function post(u,d){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify(d)});return [r.ok,await r.json()]}
 function pickCar(){return customer&&customer.cars&&customer.cars.length===1?customer.cars[0]:null}
-function renderCar(){const b=$('carbox');const cp=$('carparts');if(cp){cp.style.display=car?'inline-block':'none';if(car)cp.href='/car-parts/?car='+car.id}if(!customer){b.style.display='none';return}b.style.display='block';const cs=customer.cars||[];
+function renderCar(){if(!{{ is_auto_parts|yesno:"true,false" }})return;const b=$('carbox');const cp=$('carparts');if(cp){cp.style.display=car?'inline-block':'none';if(car)cp.href='/car-parts/?car='+car.id}if(!customer){b.style.display='none';return}b.style.display='block';const cs=customer.cars||[];
 $('car').innerHTML='<option value="">'+(cs.length?'— не вказано —':'авто не додано')+'</option>'+cs.map(c=>`<option value="${c.id}" ${car&&car.id===c.id?'selected':''}>${esc(c.title)}</option>`).join('')}
 const pctNow=()=>customer?customer.pct:init.default_pct;
 // ціна = закупівля + націнка, не нижче мінімальної маржі правила, з округленням вгору (та сама формула, що на сервері)
@@ -72,30 +125,32 @@ const sp=(c,p,rl)=>{let x=c*(1+p/100);if(rl){if(rl.mm>0)x=Math.max(x,c/(1-rl.mm/
 function reprice(){cart.forEach(l=>{if(l.si&&!l.manual){l.pct=pctFor(l.rl);l.price=sp(l.cost,l.pct,l.rl)}})}
 const total=()=>cart.reduce((s,l)=>s+Math.round(l.qty*l.price*100),0)/100;
 function render(){let n=0;$('cart').querySelector('tbody').innerHTML=cart.map((l,i)=>{n+=l.qty;
+const sn=l.tm==="serial"?`<br><label class="muted">Серійний № / IMEI <input autocomplete="off" data-i="${i}" data-f="serial_number" value="${esc(l.serial_number||"")}" placeholder="Скануйте або введіть номер"></label>`:"";
 const mg=l.cost>0&&l.price>0?`<br><span class="mg ${l.price<l.cost?'bad':''}">закуп ${money(l.cost)} · маржа ${money((l.price-l.cost)*l.qty)} ₴ (${Math.round((l.price-l.cost)/l.price*100)}%)</span>`:'';
 const tier=l.si?`<br><select data-i="${i}" data-f="tier"><option value="">${l.manual?'своя ціна':'націнка…'}</option>${init.tiers.map(t=>`<option value="${t.pct}" ${(!l.manual&&Math.abs(t.pct-l.pct)<0.005)?'selected':''}>${esc(t.name)} +${t.pct}%</option>`).join('')}</select>`:'';
 const sup=l.si?`<br><span class="sup">📦 під замовлення · ${esc(l.sup)}${l.avail!=null?' · у пост. '+l.avail:''}</span>`:'';
-return `<tr class="${l.key===lastId?'last':''}"><td>${esc(l.name)}${sup}${mg}<td class="n">${l.allow?`<input type="number" step="0.01" data-i="${i}" data-f="price" value="${l.price}">`:money(l.price)}${tier}
-<td class="n"><span class="qb"><button data-dec="${i}">−</button><input type="number" step="0.001" min="0" data-i="${i}" data-f="qty" value="${l.qty}"><button data-inc="${i}">+</button></span>
+return `<tr class="${l.key===lastId?'last':''}"><td>${esc(l.name)}${sup}${sn}${mg}<td class="n">${l.allow?`<input type="number" step="0.01" data-i="${i}" data-f="price" value="${l.price}">`:money(l.price)}${tier}
+<td class="n"><span class="qb"><button data-dec="${i}" ${l.tm==="serial"?"disabled":""}>−</button><input type="number" step="0.001" min="0" data-i="${i}" data-f="qty" value="${l.qty}" ${l.tm==="serial"?"disabled":""}><button data-inc="${i}" ${l.tm==="serial"?"disabled":""}>+</button></span>
 <td class="n">${money(l.qty*l.price)}<td><button class="btn red sm" data-del="${i}">×</button></tr>`}).join('')||'<tr><td colspan="5" style="color:var(--mute);text-align:center;padding:30px">Чек порожній — скануйте товар або натисніть плитку</td></tr>';
 $('total').textContent=money(total());$('cnt').textContent=+n.toFixed(3);$('cust').textContent=customer?customer.name+(customer.pct?' (+'+customer.pct+'%)':''):'Роздрібний покупець';renderCar();
 $('drw').textContent=drawer==null?'—':money(drawer)}
 const cb=$('cart').querySelector('tbody');
 cb.addEventListener('change',e=>{const i=e.target.dataset.i;if(i===undefined)return;const l=cart[i],f=e.target.dataset.f;
 if(f==='tier'){if(e.target.value!==''){l.pct=+e.target.value;l.price=sp(l.cost,l.pct,l.rl);l.manual=true}render();return}
-l[f]=Math.max(0,+e.target.value||0);if(f==='price'&&l.si){l.manual=true;l.pct=l.cost?Math.round((l.price/l.cost-1)*10000)/100:0}render()});
+if(f==='serial_number'){l.serial_number=e.target.value.trim();return}l[f]=Math.max(0,+e.target.value||0);if(f==='price'&&l.si){l.manual=true;l.pct=l.cost?Math.round((l.price/l.cost-1)*10000)/100:0}render()});
 cb.addEventListener('click',e=>{const t=e.target,d=t.dataset;if(d.del!==undefined)cart.splice(+d.del,1);else if(d.inc!==undefined)cart[+d.inc].qty=+(cart[+d.inc].qty+1).toFixed(3);
 else if(d.dec!==undefined){const l=cart[+d.dec];l.qty=+(l.qty-1).toFixed(3);if(l.qty<=0)cart.splice(+d.dec,1)}else return;render()});
-function add(p,q){q=q||1;let l=cart.find(x=>x.key==='p'+p.id);
-if(l)l.qty=+(l.qty+q).toFixed(3);else cart.push({key:'p'+p.id,id:p.id,name:(p.br?p.br+' ':'')+(p.n||p.name),price:p.p,orig:p.p,allow:p.a,unit:p.u,qty:q,cost:p.k||0});
-if(p.st!==undefined&&p.st<=0)toast('⚠ Залишок '+p.st);else if(l&&p.st!==undefined&&l.qty>p.st)toast('⚠ Залишок лише '+p.st);
-lastId='p'+p.id;beep();$('q').value='';hideS();render();
+let serialLine=0;function add(p,q){q=q||1;if(p.tm==='serial'&&q!==1){toast('Серійний товар додається по одній одиниці');return}const already=cart.filter(x=>x.id===p.id&&!x.si).reduce((sum,x)=>sum+x.qty,0);
+if(p.st!==undefined&&already+q>p.st){toast('Недостатньо доступного залишку: доступно '+Math.max(0,p.st-already));return}let l=p.tm==='serial'?null:cart.find(x=>x.key==='p'+p.id);
+if(l)l.qty=+(l.qty+q).toFixed(3);else cart.push({key:'p'+p.id+(p.tm==='serial'?'_'+(++serialLine):''),id:p.id,tm:p.tm||'none',serial_number:'',name:(p.br?p.br+' ':'')+(p.n||p.name),price:p.p,orig:p.p,allow:p.a,unit:p.u,qty:q,cost:p.k||0});
+lastId='p'+p.id;lastPicked={kind:'product',item:p};$('repeat').disabled=false;beep();$('q').value='';hideS();render();
 if(p.u&&p.u!=='шт'&&q===1){const el=cb.querySelector('tr.last input[data-f=qty]');if(el){el.focus();el.select();return}}
 $('q').focus()}
 function addSup(s,q){q=q||1;const key='s'+s.si;let l=cart.find(x=>x.key===key);
 if(l)l.qty=+(l.qty+q).toFixed(3);else{const pct=pctFor(s.rl),pr=sp(s.cost,pct,s.rl);cart.push({key,id:null,si:s.si,rl:s.rl,name:(s.brand+' '+s.sku+' '+s.name).trim(),sup:s.sup,cost:s.cost,pct,price:pr,orig:pr,allow:true,unit:'шт',qty:q,avail:s.avail})}
-toast('Під замовлення: '+s.sup);lastId=key;beep();$('q').value='';hideS();render();$('q').focus()}
+toast('Під замовлення: '+s.sup);lastId=key;lastPicked={kind:'supplier',item:s};$('repeat').disabled=false;beep();$('q').value='';hideS();render();$('q').focus()}
 const pick=(e,q)=>e.t==='u'?addSup(e.d,q):add(e.d,q);
+$('repeat').addEventListener('click',()=>{if(!lastPicked)return;if(lastPicked.kind==='supplier')addSup(lastPicked.item,1);else add(lastPicked.item,1);toast('Додано ще одну одиницю останньої позиції')});
 function parseQ(raw){const m=raw.match(/^(\d+(?:[.,]\d+)?)\s*[*xх×]\s*(.+)$/i);return m?[+m[1].replace(',','.'),m[2].trim()]:[1,raw.trim()]}
 const nz=s=>String(s||'').replace(/[^0-9A-Za-zА-Яа-яІіЇїЄєҐґ]/g,'').toUpperCase();P.forEach(p=>{p._n=nz(p.s)});
 function search(q){const l=q.toLowerCase(),qn=nz(q);const bc=P.find(p=>p.b&&p.b===q);if(bc)return{exact:bc,list:[bc]};
@@ -104,8 +159,8 @@ if(ex.length===1)return{exact:ex[0],list:ex};if(ex.length>1)return{exact:null,am
 const tk=l.split(/\s+/).filter(Boolean);return{exact:null,list:P.filter(p=>{const h=(p.br+' '+p.n+' '+p.s+' '+p.b+' '+p._n).toLowerCase();return tk.every(t=>h.includes(t))}).slice(0,8)}}
 function hideS(){$('sbox').style.display='none';cur=[]}
 function showS(){cur=[];let h='';const push=(t,d)=>{cur.push({t,d});return cur.length-1},LV={oe:'точний аналог',manual:'підтв. аналог',cross:'кросс',maybe:'ймовірний'},ft=x=>x.fit===true?'<em class="lv-oe">✓ підходить до авто</em> ':x.fit===false?'<em class="lv-maybe" title="У списку застосовності цього авто не знайдено: перевірте">? перевірте застосовність</em> ':'',bd=lv=>lv?`<em class="lv-${lv}">${LV[lv]}</em> `:'',nfo=(b,s)=>`<a class="ii" href="/part/?b=${encodeURIComponent(b||'')}&s=${encodeURIComponent(nz(s))}" target="_blank" title="Картка запчастини: опис, OE-номери, аналоги">ℹ</a>`,row=(i,l,r,b,s)=>`<div class="it ${i===act?'act':''}" data-i="${i}"><span>${l}</span><b>${r}${nfo(b,s)}</b></div>`;
-if(local.length){h+='<div class="sec">На складі</div>';local.forEach(p=>{h+=row(push('s',p),`${p.br?'<b>'+esc(p.br)+'</b> ':''}${esc(p.n)} <small style="color:var(--mute)">${esc(p.s)}</small>`,`${money(p.p)} ₴ <small style="color:var(--mute)">(${p.st})</small>`,p.br,p.s)})}
-if(ext.analogs.length){h+='<div class="sec">♻ Аналоги, що вже є на складі (подивіться, перш ніж замовляти)</div>';ext.analogs.forEach(p=>{h+=row(push('a',p),`${bd(p.lv||'cross')}${ft(p)}${esc(p.br)} ${esc(p.n)} <small style="color:var(--mute)">${esc(p.s)}</small>`,`${money(p.p)} ₴ <small style="color:var(--mute)">(${p.st})</small>`,p.br,p.s)})}
+if(local.length){h+='<div class="sec">На складі</div>';local.forEach(p=>{h+=row(push('s',p),`${p.br?'<b>'+esc(p.br)+'</b> ':''}${esc(p.n)} <small style="color:var(--mute)">${esc(p.s)}</small>`,`${money(p.p)} ₴ <small style="color:var(--mute)">(${p.st} доступно)</small>`,p.br,p.s)})}
+if(ext.analogs.length){h+='<div class="sec">♻ Аналоги, що вже є на складі (подивіться, перш ніж замовляти)</div>';ext.analogs.forEach(p=>{h+=row(push('a',p),`${bd(p.lv||'cross')}${ft(p)}${esc(p.br)} ${esc(p.n)} <small style="color:var(--mute)">${esc(p.s)}</small>`,`${money(p.p)} ₴ <small style="color:var(--mute)">(${p.st} доступно)</small>`,p.br,p.s)})}
 if(ext.suppliers.length){h+='<div class="sec">📦 У постачальників: під замовлення, склад не змінюється</div>';ext.suppliers.forEach(s=>{h+=row(push('u',s),`${s.kind==='analog'?bd(s.lv||'cross'):''}${ft(s)}${esc(s.brand)} <b>${esc(s.sku)}</b> ${esc(s.name)} <small style="color:var(--mute)">${esc(s.sup)}${s.avail!=null?' · '+s.avail+' шт':''}</small>${s.stock>0?' <small class="sup">на складі '+s.stock+'</small>':''}`,`${money(sp(s.cost,pctFor(s.rl),s.rl))} ₴ <small style="color:var(--mute)">(закуп ${money(s.cost)})</small>`,s.brand,s.sku)})}
 if(!cur.length)h='<div class="it">Нічого не знайдено</div>';act=Math.min(act,Math.max(cur.length-1,0));$('sbox').innerHTML=h;$('sbox').style.display='block'}
 async function lookup(q){const r=await fetch('/pos/lookup/?q='+encodeURIComponent(q)+(car?'&car='+car.id:''));return r.ok?await r.json():{analogs:[],suppliers:[]}}
@@ -119,19 +174,19 @@ if(r.exact)add(r.exact,qty);else if(r.amb&&!moved){toast('Цей артикул 
 else if(e.key==='Escape'){$('q').value='';hideS()}});
 function tiles(){$('chips').innerHTML=`<button data-t="fav" class="${tab==='fav'?'on':''}">★ Швидкі</button><button data-t="all" class="${tab==='all'?'on':''}">Усі</button>`+init.cats.map(c=>`<button data-t="${c.id}" class="${tab==c.id?'on':''}">${esc(c.name)}</button>`).join('');
 const L=P.filter(p=>tab==='fav'?p.f:tab==='all'?true:p.c==tab).slice(0,150);
-$('tiles').innerHTML=L.map(p=>`<button class="tile ${p.st<=0?'zero':''}" data-id="${p.id}"><span>${p.br?'<small style="color:var(--mute)">'+esc(p.br)+'</small><br>':''}${esc(p.n)}</span><span><b>${money(p.p)} ₴</b> <small style="color:var(--mute)">${p.st}</small></span></button>`).join('')||'<div style="color:var(--mute)">Немає товарів. Позначте «Швидка кнопка» у картці товару.</div>'}
+$('tiles').innerHTML=L.map(p=>`<button class="tile ${p.st<=0?'zero':''}" data-id="${p.id}"><span>${p.br?'<small style="color:var(--mute)">'+esc(p.br)+'</small><br>':''}${esc(p.n)}</span><span><b>${money(p.p)} ₴</b> <small style="color:var(--mute)">${p.st} доступно</small></span></button>`).join('')||'<div style="color:var(--mute)">Немає товарів. Позначте «Швидка кнопка» у картці товару.</div>'}
 $('chips').addEventListener('click',e=>{if(e.target.dataset.t){tab=e.target.dataset.t;tiles()}});
 $('tiles').addEventListener('click',e=>{const b=e.target.closest('.tile');if(b)add(P.find(p=>p.id==b.dataset.id))});
 $('cq').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;const d=await (await fetch('/pos/customer/?q='+encodeURIComponent($('cq').value))).json();
 $('cres').innerHTML=d.results.map(c=>`<button class="btn gray sm" data-c='${JSON.stringify({id:c.id,name:c.name,pct:c.pct,cars:c.cars||[]}).replace(/'/g,"&#39;")}'>${esc(c.name)} ${esc(c.phone)}${(c.cars||[]).length?' · 🚗 '+esc((c.cars||[]).map(x=>x.plate||x.model).filter(Boolean).join(', ')):''}</button> `).join('')||'Не знайдено'});
 $('cres').addEventListener('click',e=>{if(e.target.dataset.c){customer=JSON.parse(e.target.dataset.c);car=pickCar();$('cres').innerHTML='';$('cq').value='';reprice();render();$('q').focus()}});
 $('nocust').onclick=e=>{e.preventDefault();customer=null;car=null;reprice();render()};
-$('car').addEventListener('change',e=>{car=(customer&&customer.cars||[]).find(c=>String(c.id)===e.target.value)||null;renderCar()});
+{% if is_auto_parts %}$('car').addEventListener('change',e=>{car=(customer&&customer.cars||[]).find(c=>String(c.id)===e.target.value)||null;renderCar()});
 $('newcar').onclick=async()=>{if(!customer)return;const plate=prompt('Держномер (можна пропустити)')||'';const mm=(prompt('Марка і модель, напр. Renault Trafic')||'').trim();if(!plate&&!mm)return;
 const [make,...rest]=mm.split(/\s+/);const year=prompt('Рік випуску (можна пропустити)')||'';const[ok,d]=await post('/pos/car/new/',{customer_id:customer.id,plate,make:make||'',model:rest.join(' '),year});
-if(ok){customer.cars=[d,...(customer.cars||[])];car=d;renderCar()}else toast(d.error||'Не вдалося додати авто')};
+if(ok){customer.cars=[d,...(customer.cars||[])];car=d;renderCar()}else toast(d.error||'Не вдалося додати авто')};{% endif %}
 $('newc').onclick=async()=>{const name=prompt("Ім'я клієнта");if(!name)return;const phone=prompt('Телефон');if(!phone)return;const[ok,d]=await post('/pos/customer/new/',{name,phone});if(ok){customer=d;car=null;reprice();render()}else $('msg').textContent=d.error};
-const base=()=>({items:cart.map(l=>({id:l.id,si:l.si||null,qty:l.qty,price:l.price})),customer_id:customer?customer.id:null,car_id:car?car.id:null,resume_id:init.resume_id});
+const base=()=>({items:cart.map(l=>({id:l.id,si:l.si||null,qty:l.qty,price:l.price,serial_number:l.serial_number||''})),customer_id:customer?customer.id:null,car_id:car?car.id:null,resume_id:init.resume_id});
 function reset(){cart=[];customer=null;car=null;init.resume_id=null;lastId=null;render();$('q').focus()}
 $('hold').onclick=async()=>{if(!cart.length)return;const[ok,d]=await post('/pos/hold/',Object.assign(base(),{payment:'cash'}));if(ok){toast('Чек відкладено');reset()}else $('msg').textContent=d.error};
 $('clear').onclick=()=>{if(cart.length&&confirm('Скасувати поточний чек?'))reset()};
@@ -142,6 +197,9 @@ let lastPlan=null,rt;
 function sumCounts(){return Object.entries(counts).reduce((s,[k,v])=>s+k*v,0)}
 function showCounts(){$('rcounts').textContent=Object.keys(counts).length?'Прийнято: '+Object.entries(counts).sort((a,b)=>b[0]-a[0]).map(([k,v])=>(k>=100?k/100:'0.'+k)+'×'+v).join(', '):''}
 function calc(){clearTimeout(rt);rt=setTimeout(async()=>{
+const credit=mode==='credit';
+$('creditinfo').style.display=credit?'block':'none';
+if(credit){$('cashbox').style.display='none';$('cardrow').style.display='none';lastPlan={ok:!!customer};$('pmsg').textContent=customer?'Борг буде записано на рахунок клієнта.':'Оберіть клієнта, щоб оформити продаж у борг.';$('pok').disabled=!customer;return}
 const due=kop(total())-cardKop();$('cashdue').textContent=money(due/100);$('cashbox').style.display=due>0?'block':'none';
 if(due<=0){lastPlan={ok:true};$('pok').disabled=false;return}
 const[ok,d]=await post('/pos/change/',{total:total(),payment:mode,card:(cardKop()/100),received:$('recv').value||null,counts});
@@ -168,7 +226,7 @@ reset()}
 $('pok').onclick=confirmPay;$('go').onclick=openPay;
 $('onew').onclick=()=>{$('ovl').classList.remove('show');const f=$('opdf');f.style.display='none';f.removeAttribute('src');$('ovl').querySelector('.mbox').style.width='';$('q').focus()};
 document.addEventListener('keydown',e=>{const pmOpen=$('pm').classList.contains('show'),ov=$('ovl').classList.contains('show');
-if(e.key==='F2'){e.preventDefault();$('q').focus()}else if(e.key==='F4'){e.preventDefault();$('cq').focus()}else if(e.key==='F8'){e.preventDefault();$('hold').click()}else if(e.key==='F9'){e.preventDefault();if(!pmOpen&&!ov)openPay()}
+if(e.key==='F2'){e.preventDefault();$('q').focus()}else if(e.key==='F6'){e.preventDefault();if(!pmOpen&&!ov&&lastPicked)$('repeat').click()}else if(e.key==='F4'){e.preventDefault();$('cq').focus()}else if(e.key==='F8'){e.preventDefault();$('hold').click()}else if(e.key==='F9'){e.preventDefault();if(!pmOpen&&!ov)openPay()}
 else if(e.key==='Escape'){if(pmOpen)closePay();else if(ov)$('onew').click()}
 else if(e.key==='Enter'){if(pmOpen){e.preventDefault();confirmPay()}else if(ov){e.preventDefault();$('onew').click()}}});
 render();tiles();

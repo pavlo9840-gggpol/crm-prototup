@@ -1,0 +1,105 @@
+name: Windows package
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows-package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Install build tools
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install cryptography
+          choco install innosetup --no-progress
+          dotnet restore deploy/windows/desktop/Kramo.Desktop.csproj
+
+      - name: Restrict publisher builds to the default branch
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        shell: pwsh
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          $ExpectedRef = "refs/heads/$env:DEFAULT_BRANCH"
+          if ($env:GITHUB_REF -ne $ExpectedRef) {
+            throw 'Publisher installers can only be built manually from the repository default branch.'
+          }
+
+      - name: Generate per-run CI license credentials
+        if: ${{ github.event_name != 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/kramo-v') }}
+        shell: pwsh
+        run: python scripts/create_ci_license_credentials.py
+
+      - name: Load pinned publisher credentials
+        if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/kramo-v') }}
+        shell: pwsh
+        env:
+          KRAMO_LICENSE_PUBLIC_KEY: ${{ secrets.KRAMO_LICENSE_PUBLIC_KEY }}
+          KRAMO_BETA_LICENSE_TOKEN: ${{ secrets.KRAMO_BETA_LICENSE_TOKEN }}
+          KRAMO_LICENSE_PUBLIC_KEY_SHA256: ${{ vars.KRAMO_LICENSE_PUBLIC_KEY_SHA256 }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:KRAMO_LICENSE_PUBLIC_KEY) -or
+              [string]::IsNullOrWhiteSpace($env:KRAMO_BETA_LICENSE_TOKEN) -or
+              $env:KRAMO_LICENSE_PUBLIC_KEY_SHA256 -notmatch '^[A-Fa-f0-9]{64}$') {
+            throw 'Publisher secrets and the pinned KRAMO_LICENSE_PUBLIC_KEY_SHA256 repository variable are required.'
+          }
+          @(
+            "KRAMO_LICENSE_PUBLIC_KEY=$($env:KRAMO_LICENSE_PUBLIC_KEY)"
+            "KRAMO_BETA_LICENSE_TOKEN=$($env:KRAMO_BETA_LICENSE_TOKEN)"
+            "KRAMO_LICENSE_PUBLIC_KEY_SHA256=$($env:KRAMO_LICENSE_PUBLIC_KEY_SHA256)"
+          ) | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Build Kramo installer
+        shell: pwsh
+        run: |
+          & ./deploy/windows/build.ps1 -OutputDirectory ./deploy/windows/build
+          $Inno = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $Inno ./deploy/windows/build/tools/Kramo.iss
+
+      - name: Clean Windows test state
+        shell: pwsh
+        run: |
+          $Service = Get-Service -Name KramoLocalCRM -ErrorAction SilentlyContinue
+          if ($Service) {
+            Stop-Service -Name KramoLocalCRM -Force -ErrorAction SilentlyContinue
+            & ./deploy/windows/build/Kramo/KramoService.exe uninstall
+          }
+          Remove-Item -LiteralPath "${env:ProgramData}\Kramo" -Recurse -Force -ErrorAction SilentlyContinue
+
+      - name: Test first Kramo installation
+        shell: pwsh
+        run: |
+          $DataRoot = Join-Path (Join-Path $env:ProgramData 'Kramo') 'logs'
+          $InstallLog = Join-Path (Join-Path $env:ProgramData 'Kramo') 'logs\install.log'
+          $TranscriptLog = Join-Path (Join-Path $env:ProgramData 'Kramo') 'logs\install.log'
+          New-Item -ItemType Directory -Force -Path $DataRoot | Out-Null
+          $Installer = Get-ChildItem ./deploy/windows/build/installer -Filter '*.exe' | Select-Object -First 1
+          $FirstInstall = Start-Process -FilePath $Installer.FullName -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($FirstInstall.ExitCode -ne 0) {
+            if (Test-Path -LiteralPath $InstallLog) {
+              Get-Content -LiteralPath $InstallLog -Tail 200
+            }
+            if (Test-Path -LiteralPath $TranscriptLog) {
+              Get-Content -LiteralPath $TranscriptLog -Tail 250
+            }
+            throw "First Kramo installation failed with exit code $($FirstInstall.ExitCode)."
+          }
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ success() && (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/kramo-v')) }}
+        with:
+          name: Kramo-Windows-Setup
+          path: deploy/windows/build/installer/*.exe

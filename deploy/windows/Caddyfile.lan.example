@@ -1,0 +1,8 @@
+# Copy to the Caddy configuration directory and review the hostname before starting Caddy.
+# Caddy creates a private local CA. Its root certificate must be installed as trusted
+# on each managed workstation; never send the CA private key to client PCs.
+kramo.home.arpa {
+    tls internal
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8000
+}

@@ -1,0 +1,14 @@
+{% extends "core/base.html" %}
+{% block content %}
+<h1>Двофакторна перевірка видавця</h1>
+<p>Додайте цей секрет у застосунок автентифікатора TOTP або скористайтеся provisioning URI.</p>
+{% if provisioning_uri %}
+<textarea readonly rows="4" style="width:100%">{{ provisioning_uri }}</textarea>
+{% endif %}
+<form method="post">
+  {% csrf_token %}
+  <label>Шестизначний код TOTP</label>
+  <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required>
+  <button type="submit">Підтвердити пристрій</button>
+</form>
+{% endblock %}

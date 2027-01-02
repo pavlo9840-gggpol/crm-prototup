@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Kramo — доступ до базової версії</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#24313a;background:#eef1f0}
+    *{box-sizing:border-box}body{margin:0;padding:32px 16px}.card{width:min(100%,620px);margin:7vh auto;padding:32px;border:1px solid #dce3df;border-radius:18px;background:#fff;box-shadow:0 12px 40px #1e383512}
+    h1{margin:0 0 12px;font-size:clamp(25px,5vw,36px);letter-spacing:-.04em}p{line-height:1.65;color:#5d6e68}.form-field{margin:18px 0}.form-field label{display:block;margin-bottom:6px;font-weight:650}.form-field input{width:100%;padding:11px 12px;border:1px solid #cbd6d0;border-radius:9px;font:inherit}.helptext{display:block;margin-top:5px;color:#66746d;font-size:13px}.errors{color:#a42e24}.button{display:inline-block;padding:12px 18px;border:0;border-radius:9px;background:#2f7a66;color:#fff;text-decoration:none;font:inherit;font-weight:700;cursor:pointer}.notice{padding:14px 16px;border-radius:10px;background:#f3f6f4}.notice.warning{background:#fff3dc;color:#77500b}.token{display:block;padding:14px;overflow-wrap:anywhere;border-radius:9px;background:#f2f4f3;font-family:ui-monospace,monospace}.back{display:inline-block;margin-top:20px;color:#2f6d5b}
+  </style>
+</head>
+<body>
+  <main class="card">
+    {% if unavailable %}
+      <h1>Заявки тимчасово закриті</h1>
+      <p>{{ unavailable }}</p>
+    {% elif payment %}
+      <h1>Статус заявки Kramo</h1>
+      <p>Тариф: базовий. Одноразовий донат: <strong>{{ payment.amount|floatformat:2 }} грн</strong>. Строк ліцензії після видачі — 3 місяці.</p>
+      {% if payment.status == "pending" %}
+        <div class="notice"><strong>Очікує ручного підтвердження.</strong>
+          {% if payment.payment_instructions %}
+            <p>{{ payment.payment_instructions|linebreaksbr }}</p>
+          {% else %}
+            <p>Адміністратор ще не додав реквізити для переказу. Збережіть це посилання та очікуйте на зв'язок.</p>
+          {% endif %}
+        </div>
+      {% elif payment.status == "paid" %}
+        <div class="notice"><strong>Оплату підтверджено.</strong>
+          {% if download_url %}
+            <p>Посилання на інсталятор:</p>
+            <a class="button" href="{{ download_url }}" rel="noreferrer">Завантажити Kramo</a>
+          {% else %}
+            <p>Посилання на актуальний інсталятор ще не налаштовано. Заявка збережена; зверніться до адміністратора.</p>
+          {% endif %}
+        </div>
+        {% if payment.license_token %}
+          <p>Ваш підписаний ліцензійний ключ:</p>
+          <code class="token">{{ payment.license_token }}</code>
+        {% elif installation_form %}
+          {% if payment.installation_id %}
+            <p>Код інсталяції отримано. Адміністратор підготує ліцензійний ключ.</p>
+          {% else %}
+            <p>Після встановлення надішліть код інсталяції, який показує програма під час активації:</p>
+            <form method="post">
+              {% csrf_token %}
+              <div class="form-field">
+                {{ installation_form.installation_id.label_tag }}
+                {{ installation_form.installation_id }}
+                {% for error in installation_form.installation_id.errors %}<div class="errors">{{ error }}</div>{% endfor %}
+              </div>
+              <button class="button" type="submit">Надіслати код інсталяції</button>
+            </form>
+          {% endif %}
+        {% endif %}
+      {% elif payment.status == "refunded" %}
+        <div class="notice warning">Платіж повернено. Завантаження та видача ключа недоступні.</div>
+      {% else %}
+        <div class="notice warning">Заявка не була підтверджена. Для уточнення зверніться до адміністратора.</div>
+      {% endif %}
+      <p class="helptext">Не передавайте це посилання стороннім: воно відкриває статус вашої заявки.</p>
+    {% else %}
+      <h1>Базова версія Kramo</h1>
+      <p>Одноразовий донат від {{ minimum|floatformat:2 }} грн. Після ручного підтвердження оплати буде доступний інсталятор; ліцензія видається на 3 місяці. Автоматичне списання не використовується.</p>
+      {% if not plan.payment_instructions %}
+        <div class="notice warning">Платіжні реквізити ще не налаштовані. Заявку можна залишити, але оплата не буде автоматично прийнята.</div>
+      {% endif %}
+      <form method="post">
+        {% csrf_token %}
+        {% for field in form %}
+          <div class="form-field">
+            {{ field.label_tag }}{{ field }}
+            {% if field.help_text %}<span class="helptext">{{ field.help_text }}</span>{% endif %}
+            {% for error in field.errors %}<div class="errors">{{ error }}</div>{% endfor %}
+          </div>
+        {% endfor %}
+        {% for error in form.non_field_errors %}<div class="errors">{{ error }}</div>{% endfor %}
+        <button class="button" type="submit">Створити заявку</button>
+      </form>
+      <p class="helptext">Не вводьте тут дані банківської картки. Monobank checkout ще не підключений; платіж перевіряє адміністратор вручну. <a href="/public/privacy/">Політика конфіденційності</a>.</p>
+    {% endif %}
+    <a class="back" href="/">Повернутися на сайт Kramo</a>
+  </main>
+</body>
+</html>

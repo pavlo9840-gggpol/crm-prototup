@@ -11,16 +11,18 @@ VIN = "VF1FL000X12345678"
 class CarsTest(TestCase):
     def setUp(self):
         U = get_user_model()
-        U.objects.create_superuser("admin", "", "x")
-        U.objects.create_user("anna", password="x")
+        owner = U.objects.create_superuser("cars-admin", "", "x")
+        anna = U.objects.create_user("anna", password="x")
+        from core.tests_tenant_helpers import create_test_company
+        self.company = create_test_company(owner, "Cars test shop", [(anna, "cashier")])
         self.adm, self.anna = self.client, self.client_class()
-        self.adm.login(username="admin", password="x")
+        self.adm.login(username="cars-admin", password="x")
         self.anna.login(username="anna", password="x")
         self.anna.post("/shift/", {"action": "open", "cash": "0"})
-        self.ivan = Customer.objects.create(name="Іван Петренко", phone="0501112233")
-        self.olena = Customer.objects.create(name="Олена", phone="0679998877")
-        self.car = CustomerCar.objects.create(customer=self.ivan, plate="AA 1234 BB", make="Renault", model="Trafic II", year=2008, vin=VIN)
-        self.p = Product.objects.create(name="Свічка", sku="SV1", brand="NGK", price=100, cost_price=60, current_stock=5)
+        self.ivan = Customer.objects.create(company=self.company, name="Іван Петренко", phone="0501112233")
+        self.olena = Customer.objects.create(company=self.company, name="Олена", phone="0679998877")
+        self.car = CustomerCar.objects.create(company=self.company, customer=self.ivan, plate="AA 1234 BB", make="Renault", model="Trafic II", year=2008, vin=VIN)
+        self.p = Product.objects.create(company=self.company, name="Свічка", sku="SV1", brand="NGK", price=100, cost_price=60, current_stock=5)
 
     def checkout(self, client, customer, car_id):
         r = client.post("/pos/checkout/", json.dumps({"items": [{"id": self.p.pk, "qty": 1}], "payment": "cash",
@@ -34,6 +36,7 @@ class CarsTest(TestCase):
         self.assertEqual(CustomerCar.objects.get(pk=self.car.pk).plate_norm, "АА1234ВВ")
 
     def test_find_customer_by_plate_or_vin_on_the_till(self):
+        self.assertContains(self.anna.get("/pos/"), 'id="carbox"')
         for q in ("aa1234bb", "АА 1234", "1234 bb"):                                  # латиницею й кирилицею, частково
             res = self.anna.get("/pos/customer/", {"q": q}).json()["results"]
             self.assertEqual([r["name"] for r in res], ["Іван Петренко"], q)
@@ -54,6 +57,33 @@ class CarsTest(TestCase):
         self.assertEqual(post({}).status_code, 400)
         self.assertEqual(post({"vin": VIN.lower(), "make": "Renault"}).json()["vin"], VIN)   # нормалізується до верхнього регістру
         self.assertEqual(self.olena.cars.count(), 2)
+
+    def test_non_automotive_profile_does_not_show_or_accept_car_data(self):
+        self.company.business_type = "general_retail"
+        self.company.save(update_fields=["business_type"])
+
+        pos = self.anna.get("/pos/")
+        self.assertEqual(pos.status_code, 200)
+        self.assertNotContains(pos, 'id="carbox"')
+        self.assertNotContains(pos, 'id="newcar"')
+
+        customer_response = self.anna.post(
+            "/pos/customer/new/",
+            json.dumps({"name": "Retail customer", "phone": "0501110099"}),
+            content_type="application/json",
+        )
+        self.assertEqual(customer_response.status_code, 200)
+        self.assertEqual(customer_response.json()["cars"], [])
+        self.assertEqual(
+            self.anna.get("/pos/customer/", {"q": self.car.plate}).json()["results"],
+            [],
+        )
+        self.assertEqual(self.anna.post(
+            "/pos/car/new/",
+            json.dumps({"customer_id": self.olena.pk, "plate": "AA1234BB"}),
+            content_type="application/json",
+        ).status_code, 403)
+        self.assertNotContains(self.adm.get(f"/customers/{self.olena.pk}/"), "Авто клієнта")
 
     def test_sale_stores_car_and_ignores_foreign_car(self):
         s = self.checkout(self.anna, self.ivan, self.car.pk)
@@ -81,7 +111,9 @@ class CarsTest(TestCase):
         csv = self.adm.get("/my-sales/?csv=1").content.decode("utf-8-sig")
         self.assertIn(";Авто", csv.splitlines()[0])
         self.assertIn("Renault Trafic II", csv)
-        page = self.adm.get(f"/customers/{self.ivan.pk}/").content.decode()
+        customer_page = self.adm.get(f"/customers/{self.ivan.pk}/")
+        self.assertTrue(customer_page.context["is_auto_parts"])
+        page = customer_page.content.decode()
         self.assertIn(VIN, page)
         self.assertIn("Додати авто", page)
         # додавання й видалення в картці клієнта (є й у менеджера: це робота біля прилавка)
@@ -96,16 +128,16 @@ class CarsTest(TestCase):
         self.assertIsNone(Sale.objects.get(status="done").car)
 
     def test_fit_hint_uses_part_applicability_and_only_hints(self):
-        s = Supplier.objects.create(name="S")
+        s = Supplier.objects.create(company=self.company, name="S")
         for brand, sku in (("SACHS", "315849"), ("MEYLE", "MEY001"), ("KYB", "KYB001")):
-            SupplierItem.objects.create(supplier=s, brand=brand, sku=sku, sku_norm=sku, cost=10, name="Амортизатор")
-        PartInfo.objects.create(brand="SACHS", sku_norm="315849", cars="Renault Trafic II 2001-2014\nOpel Vivaro 2001-")
-        PartInfo.objects.create(brand="MEYLE", sku_norm="MEY001", cars="Fiat Ducato 2006-")
+            SupplierItem.objects.create(company=self.company, supplier=s, brand=brand, sku=sku, sku_norm=sku, cost=10, name="Амортизатор")
+        PartInfo.objects.create(company=self.company, brand="SACHS", sku_norm="315849", cars="Renault Trafic II 2001-2014\nOpel Vivaro 2001-")
+        PartInfo.objects.create(company=self.company, brand="MEYLE", sku_norm="MEY001", cars="Fiat Ducato 2006-")
         fit = lambda q, car=None: {x["sku"]: x["fit"] for x in self.anna.get("/pos/lookup/", {"q": q, "car": car or ""}).json()["suppliers"]}
         self.assertEqual(fit("315849", self.car.pk), {"315849": True})                      # Renault Trafic є в застосовності
         self.assertEqual(fit("MEY001", self.car.pk), {"MEY001": False})                             # дані є, а цього авто в них немає
         self.assertEqual(fit("KYB001", self.car.pk), {"KYB001": None})                              # даних немає: не вгадуємо
         self.assertEqual(fit("315849"), {"315849": None})                                   # авто не вибрано
         self.assertEqual(fit("315849", "9999"), {"315849": None})                           # неіснуюче авто
-        noname = CustomerCar.objects.create(customer=self.ivan, plate="XX0000XX")
+        noname = CustomerCar.objects.create(company=self.company, customer=self.ivan, plate="XX0000XX")
         self.assertEqual(fit("315849", noname.pk), {"315849": None})                        # у авто немає марки/моделі
