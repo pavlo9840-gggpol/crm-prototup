@@ -9,6 +9,9 @@
 .stick{position:sticky;top:70px}.hint{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px;background:#fff}.hint h4{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
 .offer{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:13.5px}.offer:first-of-type{border-top:0}.offer small{color:var(--mute);display:block}
 .actions{position:sticky;bottom:0;background:linear-gradient(180deg,rgba(243,245,250,0),var(--bg) 30%);padding:18px 0 10px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;z-index:5}
+.category-control{display:flex;align-items:center;gap:8px}.category-control select{flex:1;min-width:0}
+#category-dialog{width:min(460px,calc(100% - 28px));border:1px solid var(--line);border-radius:14px;padding:20px;background:var(--card);color:var(--ink);box-shadow:0 18px 55px rgba(20,30,40,.22)}
+#category-dialog::backdrop{background:rgba(20,30,40,.42)}#category-create-status[hidden]{display:none}.category-dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 details.more>summary{cursor:pointer;font-weight:600;list-style:none}details.more>summary::before{content:"▸ ";color:var(--mute)}details.more[open]>summary::before{content:"▾ "}
 </style>
 <h2>{% if obj %}{% if is_auto_parts %}Запчастина: {{ obj.brand }} {{ obj.sku }}{% else %}Товар: {{ obj.name }}{% endif %}{% else %}{% if is_auto_parts %}Нова автозапчастина{% else %}Новий товар{% endif %}{% endif %}</h2>
@@ -26,7 +29,7 @@ details.more>summary{cursor:pointer;font-weight:600;list-style:none}details.more
  <div class="fld"><label for="id_barcode">Штрих-код</label>{{ form.barcode }}{{ form.barcode.errors }}</div></div>
  {% endif %}
  <div class="status" id="st"></div>
- <div class="frow"><div class="fld"><label for="id_category">Категорія</label>{{ form.category }}{{ form.category.errors }}<span class="helptext">За потреби оберіть групу товару.</span></div><div class="fld"><label for="id_unit">Одиниця виміру</label>{{ form.unit }}{{ form.unit.errors }}</div></div>
+ <div class="frow"><div class="fld"><label for="id_category">Категорія</label><div class="category-control">{{ form.category }}<button type="button" class="btn gray sm" id="open-category-dialog">+ Нова</button></div>{{ form.category.errors }}<span class="helptext">Оберіть категорію або створіть нову, не залишаючи картку товару.</span></div><div class="fld"><label for="id_unit">Одиниця виміру</label>{{ form.unit }}{{ form.unit.errors }}</div></div>
  <div class="sec" style="margin-top:14px"><i>2</i><h3>Тип та правила обліку</h3></div>
  <div class="frow"><div class="fld"><label for="id_product_kind">Тип позиції</label>{{ form.product_kind }}{{ form.product_kind.errors }}</div><div class="fld"><label for="id_tracking_mode">Спосіб обліку</label>{{ form.tracking_mode }}{{ form.tracking_mode.errors }}</div><div class="fld"><label for="id_tax_category">Податкова категорія</label>{{ form.tax_category }}{{ form.tax_category.errors }}</div></div>
 <div class="sec" style="margin-top:14px"><i>!</i><h3>Стан товару</h3></div>
@@ -61,6 +64,17 @@ details.more>summary{cursor:pointer;font-weight:600;list-style:none}details.more
 </div><aside class="stick"><div class="card" id="hints"><h3 style="margin-top:0">Підказки</h3><p class="muted" style="margin:0">Введіть код або назву, щоб перевірити товар і доступні пропозиції постачальників.</p></div></aside></div>
 <div class="actions"><button class="btn lg" id="bsave">💾 Зберегти</button>{% if not obj %}<button class="btn lg green" name="again" value="1" id="bagain" title="Зберегти і одразу почати наступний (бренд і категорія лишаються)">Зберегти й додати ще</button>{% endif %}<a class="btn gray lg" href="{% url 'product_list' %}">Скасувати</a></div>
 </form>
+<dialog id="category-dialog" aria-labelledby="category-dialog-title">
+ <form id="quick-category-form" method="post" action="{% url 'category_quick_create' %}">
+  {% csrf_token %}
+  <h2 id="category-dialog-title">Нова категорія</h2>
+  <p class="muted">Категорію буде одразу вибрано для цього товару.</p>
+  <div class="fld"><label for="{{ quick_category_form.name.id_for_label }}">Назва</label>{{ quick_category_form.name }}{{ quick_category_form.name.errors }}</div>
+  <div class="fld"><label for="{{ quick_category_form.parent.id_for_label }}">Батьківська категорія</label>{{ quick_category_form.parent }}{{ quick_category_form.parent.errors }}</div>
+  <p id="category-create-status" class="msg error" role="alert" aria-live="polite" hidden></p>
+  <div class="category-dialog-actions"><button type="button" class="btn gray" id="close-category-dialog">Скасувати</button><button type="submit" class="btn" id="save-category">Створити</button></div>
+ </form>
+</dialog>
 {% if brands %}<datalist id="brand-list">{% for b in brands %}<option value="{{ b }}">{% endfor %}</datalist>{% endif %}
 {% if history %}<div class="card"><h3>Історія зміни цін</h3><table><tr><th>Коли<th>Хто<th>Поле<th class="n">Було<th class="n">Стало</tr>
 {% for h in history %}<tr><td>{{ h.changed_at|date:"d.m.Y H:i" }}<td>{{ h.changed_by }}<td>{% if h.field == "price" %}Ціна продажу{% else %}Ціна закупівлі{% endif %}<td class="n">{{ h.old_value }}<td class="n">{{ h.new_value }}</tr>{% endfor %}</table></div>{% endif %}
@@ -69,6 +83,24 @@ details.more>summary{cursor:pointer;font-weight:600;list-style:none}details.more
 const IS_AUTO={{ is_auto_parts|yesno:'true,false' }};
 const $=id=>document.getElementById(id),esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const brand=$('id_brand'),sku=$('id_sku'),nm=$('id_name'),cost=$('id_cost_price'),price=$('id_price'),mk=$('mk'),calc=$('calc'),st=$('st'),hints=$('hints');
+const categorySelect=$('id_category'),categoryDialog=$('category-dialog'),categoryForm=$('quick-category-form'),categoryStatus=$('category-create-status'),categorySave=$('save-category');
+function showCategoryError(message){categoryStatus.textContent=message;categoryStatus.hidden=false}
+$('open-category-dialog').addEventListener('click',()=>{categoryStatus.textContent='';categoryStatus.hidden=true;categoryDialog.showModal();categoryForm.elements.name.focus()});
+$('close-category-dialog').addEventListener('click',()=>categoryDialog.close());
+categoryDialog.addEventListener('click',event=>{if(event.target===categoryDialog)categoryDialog.close()});
+categoryForm.addEventListener('submit',async event=>{
+ event.preventDefault();categorySave.disabled=true;categoryStatus.textContent='';categoryStatus.hidden=true;
+ try{
+  const response=await fetch(categoryForm.action,{method:'POST',body:new FormData(categoryForm),headers:{'X-CSRFToken':categoryForm.elements.csrfmiddlewaretoken.value}});
+  const data=await response.json();
+  if(!response.ok){const errors=Object.values(data.errors||{}).flat().map(error=>error.message);showCategoryError(errors.join(' ')||'Не вдалося створити категорію. Перевірте доступ і дані.');return}
+  const option=new Option(data.label,String(data.id),true,true);categorySelect.add(option);categorySelect.value=String(data.id);
+  const parentSelect=categoryForm.elements.parent;
+  if(!Array.from(parentSelect.options).some(item=>item.value===String(data.id)))parentSelect.add(new Option(data.label,String(data.id)));
+  categoryForm.reset();categoryDialog.close();categorySelect.focus();
+ }catch(error){showCategoryError('Не вдалося зв’язатися із сервером. Перевірте з’єднання та повторіть спробу.')}
+ finally{categorySave.disabled=false}
+});
 const condition=$('id_condition'),defect=$('id_has_defect'),desc=$('id_condition_description'),defectWrap=$('defect-wrap'),photoFile=$('id_photo'),photoUrl=$('id_photo_url'),photoPreview=$('photo-preview');
 function updateCondition(){const used=condition.value==='used',incomplete=condition.value==='incomplete';defectWrap.hidden=!used;if(!used)defect.checked=false;desc.required=incomplete||(used&&defect.checked);$('condition-help').textContent=incomplete?'Обов’язково вкажіть, чого саме не вистачає.':(used&&defect.checked?'Обов’язково опишіть дефект.':'Для цього стану поле необов’язкове.');}
 condition.addEventListener('change',updateCondition);defect.addEventListener('change',updateCondition);updateCondition();

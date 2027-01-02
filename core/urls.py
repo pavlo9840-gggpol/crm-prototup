@@ -52,6 +52,7 @@ urlpatterns = [
     path("products/<int:pk>/edit/", v.product_edit, name="product_edit"),
     path("categories/", v.category_list, name="category_list"),
     path("categories/new/", v.category_edit, name="category_new"),
+    path("categories/quick-create/", v.category_quick_create, name="category_quick_create"),
     path("categories/<int:pk>/edit/", v.category_edit, name="category_edit"),
     path("suppliers/balances/", sv.supplier_balances_report, name="supplier_balances_report"),
     path("suppliers/", v.supplier_list, name="supplier_list"),

@@ -35,7 +35,7 @@ class UnifiedNavigationTests(TestCase):
         )
         routes = {route for _group, items in NAV_GROUPS["manager"] for _label, route in items}
         self.assertTrue({"purchase_list", "customer_list", "report_daily",
-                         "finance_ledger", "product_list", "supplier_list"} <= routes)
+                         "finance_ledger", "product_list", "category_list", "supplier_list"} <= routes)
         self.assertEqual(
             {route for _label, route in NAV_GROUPS["admin"][0][1]},
             {"user_list", "settings_home", "backup", "activate_license"},
@@ -153,3 +153,10 @@ class UnifiedNavigationTests(TestCase):
         self.assertContains(response, "Клієнти")
         self.assertContains(response, "Відкладені чеки")
         self.assertContains(response, "Готівка")
+
+    def test_new_product_page_offers_quick_category_creation(self):
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse("product_new"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Нова категорія")
+        self.assertContains(response, reverse("category_quick_create"))

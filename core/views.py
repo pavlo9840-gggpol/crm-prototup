@@ -321,6 +321,7 @@ def product_edit(request, pk=None):
     return render(request, "core/product_form.html", {
         "form": form, "obj": obj, "history": history, "brands": all_brands(request), "tiers": tiers,
         "default_pct": float(dt.percent) if dt else 30.0,
+        "quick_category_form": CategoryForm(company=request.company),
         "is_auto_parts": request.company.business_type == "auto_parts"})
 
 
@@ -409,6 +410,19 @@ supplier_list = tenant_staff_only(company_required(supplier_list))
 @company_required
 def category_edit(request, pk=None):
     return simple_form(request, CategoryForm, "Категорія", "category_list", pk, Category)
+
+
+@tenant_staff_only
+@company_required
+@require_POST
+def category_quick_create(request):
+    form = CategoryForm(request.POST, company=request.company)
+    if not form.is_valid():
+        return JsonResponse({"errors": form.errors.get_json_data()}, status=400)
+    category = form.save(commit=False)
+    category.company = request.company
+    category.save()
+    return JsonResponse({"id": category.pk, "label": str(category)})
 
 
 @tenant_staff_only

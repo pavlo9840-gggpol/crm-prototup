@@ -6,7 +6,7 @@ from django.utils import timezone
 from unittest.mock import patch
 from django.urls import reverse
 
-from core.models import (Company, Customer, StaffMembership, Product, StockAdjustment, StockMovement,
+from core.models import (Category, Company, Customer, StaffMembership, Product, StockAdjustment, StockMovement,
                          FinanceEntry, BankAccount, BankTransaction, SettlementPayment, Shipment, Supplier, PurchaseOrder, PurchaseOrderItem, Purchase, Sale, SupplierClaim, InventoryCount, InventoryCountItem, PurchaseItem, SupplierReturn, StockBatch, StockSerialUnit)
 
 
@@ -59,6 +59,38 @@ class StaffAccessControlTests(TestCase):
             with self.subTest(route=route):
                 response = self.client.get(reverse(route))
                 self.assertEqual(response.status_code, 200)
+
+    def test_manager_can_create_category_from_product_form_without_leaving_it(self):
+        self.client.force_login(self.staff)
+        parent = Category.objects.create(company=self.company, name="Автохімія")
+        response = self.client.post(
+            reverse("category_quick_create"),
+            {"name": "Оливи", "parent": parent.pk},
+        )
+        self.assertEqual(response.status_code, 200)
+        category = Category.objects.get(company=self.company, name="Оливи")
+        self.assertEqual(category.parent, parent)
+        self.assertEqual(response.json(), {"id": category.pk, "label": "Автохімія → Оливи"})
+
+    def test_quick_category_creation_rejects_foreign_parent_and_cashier(self):
+        foreign_company = Company.objects.create(
+            name="Other category shop", slug="other-category-shop", owner=self.cashier
+        )
+        foreign_parent = Category.objects.create(company=foreign_company, name="Foreign")
+        self.client.force_login(self.staff)
+        response = self.client.post(
+            reverse("category_quick_create"),
+            {"name": "Not allowed", "parent": foreign_parent.pk},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Category.objects.filter(company=self.company, name="Not allowed").exists())
+
+        self.client.force_login(self.cashier)
+        response = self.client.post(
+            reverse("category_quick_create"),
+            {"name": "Unauthorized", "parent": ""},
+        )
+        self.assertEqual(response.status_code, 403)
 
     def test_cashier_cannot_change_inventory_even_with_direct_post(self):
         self.client.force_login(self.cashier)

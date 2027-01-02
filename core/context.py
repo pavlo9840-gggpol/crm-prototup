@@ -15,7 +15,8 @@ NAV_GROUPS = {
             ("Клієнти", "customer_list"), ("Постачальники", "supplier_list"),
         ]),
         ("Товари та склад", [
-            ("Товари", "product_list"), ("Залишки", "inventory"),
+            ("Товари", "product_list"), ("Категорії", "category_list"),
+            ("Залишки", "inventory"),
             ("Інвентаризація", "inventory_count_list"), ("Рух товарів", "inventory_movements"),
             ("Списання / коригування", "adjustment_list"),
         ]),
