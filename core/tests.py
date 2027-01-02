@@ -155,6 +155,16 @@ class DesignerTest(TestCase):
         from core.models import Purchase
         return Purchase.objects.latest("pk")
 
+    def test_purchase_form_shows_serial_column_only_when_needed(self):
+        response = self.adm.get("/purchases/new/")
+        self.assertNotContains(response, "Серійні номери / IMEI")
+
+        Product.objects.create(
+            company=self.company, name="Телефон", sku="PHONE-1", tracking_mode="serial",
+        )
+        response = self.adm.get("/purchases/new/")
+        self.assertContains(response, "Серійні номери / IMEI")
+
     def test_pages_render(self):
         self.assertContains(self.adm.get("/designer/"), "Дизайнер бланків")
         n = self.PT.objects.filter(is_builtin=True).count(); self.assertEqual(n, 9)

@@ -1145,9 +1145,11 @@ def purchase_new(request):
             qty, cost = dec(raw_qty), dec(raw_cost)
             if product and qty is not None and qty > 0 and cost is not None and cost >= 0:
                 initial_lines.append({"product_id": product.pk, "quantity": str(qty), "cost": str(cost)})
+    products = company_queryset(Product.objects.filter(is_active=True), request)
     return render(request, "core/purchase_form.html", {
         "suppliers": company_queryset(Supplier.objects.filter(is_active=True), request),
-        "products": company_queryset(Product.objects.filter(is_active=True), request),
+        "products": products,
+        "has_serial_tracking": products.filter(tracking_mode="serial").exists(),
         "initial_lines": initial_lines})
 
 
