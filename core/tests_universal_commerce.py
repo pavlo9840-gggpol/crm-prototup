@@ -31,6 +31,7 @@ class UniversalStoreProfileTests(TestCase):
         store = Company.objects.create(name="Grocery", slug="grocery-nav", owner=owner, business_type="grocery")
         membership = StaffMembership.objects.create(company=store, user=owner, role="owner")
         request = RequestFactory().get("/")
+        request.session = {"kramo_nav_mode": "manager"}
         request.user = owner
         request.company = store
         request.company_access = True
@@ -47,6 +48,7 @@ class UniversalStoreProfileTests(TestCase):
         store = Company.objects.create(name="Auto", slug="auto-nav", owner=owner, business_type="auto_parts")
         membership = StaffMembership.objects.create(company=store, user=owner, role="owner")
         request = RequestFactory().get("/")
+        request.session = {"kramo_nav_mode": "manager"}
         request.user = owner
         request.company = store
         request.company_access = True
