@@ -36,6 +36,7 @@ class CarsTest(TestCase):
         self.assertEqual(CustomerCar.objects.get(pk=self.car.pk).plate_norm, "АА1234ВВ")
 
     def test_find_customer_by_plate_or_vin_on_the_till(self):
+        self.assertContains(self.anna.get("/pos/"), 'id="carbox"')
         for q in ("aa1234bb", "АА 1234", "1234 bb"):                                  # латиницею й кирилицею, частково
             res = self.anna.get("/pos/customer/", {"q": q}).json()["results"]
             self.assertEqual([r["name"] for r in res], ["Іван Петренко"], q)
@@ -56,6 +57,33 @@ class CarsTest(TestCase):
         self.assertEqual(post({}).status_code, 400)
         self.assertEqual(post({"vin": VIN.lower(), "make": "Renault"}).json()["vin"], VIN)   # нормалізується до верхнього регістру
         self.assertEqual(self.olena.cars.count(), 2)
+
+    def test_non_automotive_profile_does_not_show_or_accept_car_data(self):
+        self.company.business_type = "general_retail"
+        self.company.save(update_fields=["business_type"])
+
+        pos = self.anna.get("/pos/")
+        self.assertEqual(pos.status_code, 200)
+        self.assertNotContains(pos, 'id="carbox"')
+        self.assertNotContains(pos, 'id="newcar"')
+
+        customer_response = self.anna.post(
+            "/pos/customer/new/",
+            json.dumps({"name": "Retail customer", "phone": "0501110099"}),
+            content_type="application/json",
+        )
+        self.assertEqual(customer_response.status_code, 200)
+        self.assertEqual(customer_response.json()["cars"], [])
+        self.assertEqual(
+            self.anna.get("/pos/customer/", {"q": self.car.plate}).json()["results"],
+            [],
+        )
+        self.assertEqual(self.anna.post(
+            "/pos/car/new/",
+            json.dumps({"customer_id": self.olena.pk, "plate": "AA1234BB"}),
+            content_type="application/json",
+        ).status_code, 403)
+        self.assertNotContains(self.adm.get(f"/customers/{self.olena.pk}/"), "Авто клієнта")
 
     def test_sale_stores_car_and_ignores_foreign_car(self):
         s = self.checkout(self.anna, self.ivan, self.car.pk)
@@ -83,7 +111,9 @@ class CarsTest(TestCase):
         csv = self.adm.get("/my-sales/?csv=1").content.decode("utf-8-sig")
         self.assertIn(";Авто", csv.splitlines()[0])
         self.assertIn("Renault Trafic II", csv)
-        page = self.adm.get(f"/customers/{self.ivan.pk}/").content.decode()
+        customer_page = self.adm.get(f"/customers/{self.ivan.pk}/")
+        self.assertTrue(customer_page.context["is_auto_parts"])
+        page = customer_page.content.decode()
         self.assertIn(VIN, page)
         self.assertIn("Додати авто", page)
         # додавання й видалення в картці клієнта (є й у менеджера: це робота біля прилавка)

@@ -82,7 +82,7 @@
 <div class="pos-search-row"><input id="q" placeholder="Скануйте штрихкод або введіть назву · 3*код = 3 шт" autocomplete="off" autofocus><button type="button" class="btn gray sm pos-repeat" id="repeat" disabled title="Повторити останній доданий товар (F6)">↻ Повторити</button><div class="pos-drawer">У касі <b id="drw">—</b> ₴</div></div><div class="pos-hint">Після додавання позиції курсор автоматично повертається до пошуку</div>
 <div id="sugg"><div class="box" id="sbox" style="display:none"></div></div>
 <div class="card cartbox"><table id="cart"><thead><tr><th>Товар<th class="n">Ціна<th class="n">К-сть<th class="n">Сума<th></tr></thead><tbody></tbody></table></div>
-<div class="card totals"><div>Позицій: <b id="cnt">0</b><br><span style="color:var(--mute)">Клієнт:</span> <b id="cust">Роздрібний покупець</b> <a href="#" id="nocust">×</a><div id="carbox" style="display:none;margin-top:4px"><span style="color:var(--mute)">Авто:</span> <select id="car" style="max-width:190px;font-size:13px;padding:3px 6px"></select> <button class="btn gray sm" id="newcar" type="button">＋ авто</button> <a class="btn gray sm" id="carparts" target="_blank" style="display:none" title="Підібрати деталі, що підходять до цього авто">🔧 підбір</a></div></div>
+<div class="card totals"><div>Позицій: <b id="cnt">0</b><br><span style="color:var(--mute)">Клієнт:</span> <b id="cust">Роздрібний покупець</b> <a href="#" id="nocust">×</a>{% if is_auto_parts %}<div id="carbox" style="display:none;margin-top:4px"><span style="color:var(--mute)">Авто:</span> <select id="car" style="max-width:190px;font-size:13px;padding:3px 6px"></select> <button class="btn gray sm" id="newcar" type="button">＋ авто</button> <a class="btn gray sm" id="carparts" target="_blank" style="display:none" title="Підібрати деталі, що підходять до цього авто">🔧 підбір</a></div>{% endif %}</div>
 <div class="big"><span id="total">0.00</span> ₴</div>
 <div class="row"><input id="cq" placeholder="Клієнт: тел./ім'я + Enter (F4)" style="flex:1"><button class="btn gray sm" id="newc">+ Новий</button><span id="cres"></span></div>
 <div class="row"><button class="btn green" id="go" style="flex:2">Оплата (F9)</button><button class="btn" id="hold" style="flex:1">Відкласти (F8)</button><button class="btn red" id="clear" style="flex:1">Скасувати</button></div>
@@ -116,7 +116,7 @@ function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';cle
 function beep(f){try{const a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator();o.frequency.value=f||880;o.connect(a.destination);o.start();setTimeout(()=>{o.stop();a.close()},70)}catch(e){}}
 async function post(u,d){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify(d)});return [r.ok,await r.json()]}
 function pickCar(){return customer&&customer.cars&&customer.cars.length===1?customer.cars[0]:null}
-function renderCar(){const b=$('carbox');const cp=$('carparts');if(cp){cp.style.display=car?'inline-block':'none';if(car)cp.href='/car-parts/?car='+car.id}if(!customer){b.style.display='none';return}b.style.display='block';const cs=customer.cars||[];
+function renderCar(){if(!{{ is_auto_parts|yesno:"true,false" }})return;const b=$('carbox');const cp=$('carparts');if(cp){cp.style.display=car?'inline-block':'none';if(car)cp.href='/car-parts/?car='+car.id}if(!customer){b.style.display='none';return}b.style.display='block';const cs=customer.cars||[];
 $('car').innerHTML='<option value="">'+(cs.length?'— не вказано —':'авто не додано')+'</option>'+cs.map(c=>`<option value="${c.id}" ${car&&car.id===c.id?'selected':''}>${esc(c.title)}</option>`).join('')}
 const pctNow=()=>customer?customer.pct:init.default_pct;
 // ціна = закупівля + націнка, не нижче мінімальної маржі правила, з округленням вгору (та сама формула, що на сервері)
@@ -181,10 +181,10 @@ $('cq').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;const d=a
 $('cres').innerHTML=d.results.map(c=>`<button class="btn gray sm" data-c='${JSON.stringify({id:c.id,name:c.name,pct:c.pct,cars:c.cars||[]}).replace(/'/g,"&#39;")}'>${esc(c.name)} ${esc(c.phone)}${(c.cars||[]).length?' · 🚗 '+esc((c.cars||[]).map(x=>x.plate||x.model).filter(Boolean).join(', ')):''}</button> `).join('')||'Не знайдено'});
 $('cres').addEventListener('click',e=>{if(e.target.dataset.c){customer=JSON.parse(e.target.dataset.c);car=pickCar();$('cres').innerHTML='';$('cq').value='';reprice();render();$('q').focus()}});
 $('nocust').onclick=e=>{e.preventDefault();customer=null;car=null;reprice();render()};
-$('car').addEventListener('change',e=>{car=(customer&&customer.cars||[]).find(c=>String(c.id)===e.target.value)||null;renderCar()});
+{% if is_auto_parts %}$('car').addEventListener('change',e=>{car=(customer&&customer.cars||[]).find(c=>String(c.id)===e.target.value)||null;renderCar()});
 $('newcar').onclick=async()=>{if(!customer)return;const plate=prompt('Держномер (можна пропустити)')||'';const mm=(prompt('Марка і модель, напр. Renault Trafic')||'').trim();if(!plate&&!mm)return;
 const [make,...rest]=mm.split(/\s+/);const year=prompt('Рік випуску (можна пропустити)')||'';const[ok,d]=await post('/pos/car/new/',{customer_id:customer.id,plate,make:make||'',model:rest.join(' '),year});
-if(ok){customer.cars=[d,...(customer.cars||[])];car=d;renderCar()}else toast(d.error||'Не вдалося додати авто')};
+if(ok){customer.cars=[d,...(customer.cars||[])];car=d;renderCar()}else toast(d.error||'Не вдалося додати авто')};{% endif %}
 $('newc').onclick=async()=>{const name=prompt("Ім'я клієнта");if(!name)return;const phone=prompt('Телефон');if(!phone)return;const[ok,d]=await post('/pos/customer/new/',{name,phone});if(ok){customer=d;car=null;reprice();render()}else $('msg').textContent=d.error};
 const base=()=>({items:cart.map(l=>({id:l.id,si:l.si||null,qty:l.qty,price:l.price,serial_number:l.serial_number||''})),customer_id:customer?customer.id:null,car_id:car?car.id:null,resume_id:init.resume_id});
 function reset(){cart=[];customer=null;car=null;init.resume_id=null;lastId=null;render();$('q').focus()}

@@ -18,6 +18,7 @@
       </a>
       <nav class="site-nav" aria-label="Головна навігація">
         <a href="#features">Можливості</a>
+        <a href="#screenshots">Скріншоти</a>
         <a href="#pricing">Тарифи</a>
         <a href="#local-first">Ваші дані</a>
       </nav>
@@ -135,6 +136,32 @@
       </div>
     </section>
 
+    <section class="section container screenshots-section" id="screenshots">
+      <div class="section-heading centered">
+        <p class="eyebrow">СПРАВЖНІ ЕКРАНИ KRAMO</p>
+        <h2>Подивіться, як виглядає робота</h2>
+        <p>Знімки зроблені в локальній демо-інсталяції Kramo. Усі назви й залишки на них вигадані.</p>
+      </div>
+      <div class="screenshots-grid">
+        <figure class="screenshot-card">
+          <img src="./assets/screenshots/dashboard.png" alt="Реальний екран огляду магазину Kramo з продажами, залишками та швидкими діями" loading="lazy">
+          <figcaption>Огляд магазину</figcaption>
+        </figure>
+        <figure class="screenshot-card">
+          <img src="./assets/screenshots/pos.png" alt="Реальний екран каси Kramo з каталогом товарів і кошиком" loading="lazy">
+          <figcaption>Каса</figcaption>
+        </figure>
+        <figure class="screenshot-card">
+          <img src="./assets/screenshots/products.png" alt="Реальний список товарів Kramo з цінами та залишками" loading="lazy">
+          <figcaption>Каталог товарів</figcaption>
+        </figure>
+        <figure class="screenshot-card">
+          <img src="./assets/screenshots/inventory.png" alt="Реальний екран залишків Kramo з мінімальними рівнями запасу" loading="lazy">
+          <figcaption>Контроль запасів</figcaption>
+        </figure>
+      </div>
+    </section>
+
     <section class="local-section" id="local-first">
       <div class="container local-grid">
         <div class="local-art" aria-hidden="true">
@@ -181,13 +208,13 @@
           <article class="pricing-card pricing-card-featured">
             <span class="pricing-label">ОДНОРАЗОВИЙ ДОСТУП</span>
             <h3>Базовий</h3>
-            <p class="pricing-price">від 700 <small>₴</small></p>
+            <p class="pricing-price">від 1 <small>₴</small></p>
             <p class="pricing-term">одноразовий донат · ліцензія на 3 місяці</p>
             <ul>
               <li>Каса, товари, склад і закупівлі</li>
               <li>Базові фінанси, клієнти та звіти</li>
-              <li>До 4 облікових записів і 4 робочих місць за ліцензією</li>
-              <li>Кілька ПК вимагають окремо налаштованого PostgreSQL/LAN</li>
+              <li>До 4 облікових записів у локальному магазині</li>
+              <li>SQLite-інсталяція зараз розрахована на одне робоче місце</li>
             </ul>
             <a class="button button-primary" href="/purchase/">Створити заявку <span aria-hidden="true">→</span></a>
             <p class="pricing-note">Оплату зараз підтверджує адміністратор вручну. Monobank checkout ще не підключений.</p>
@@ -198,13 +225,14 @@
             <p class="pricing-price">Щомісячно <small>пізніше</small></p>
             <p class="pricing-term">Ціну буде оголошено після готовності функцій</p>
             <ul>
-              <li>Маркетплейси Prom.ua та OLX</li>
-              <li>Доступні офіційні інтеграції Meta</li>
-              <li>Завершені синхронізація, повтори й журнал помилок</li>
+              <li>Prom.ua, OLX, Meta та синхронізація онлайн-замовлень</li>
+              <li>ПРРО, податкові процеси та обмін із бухгалтерією й банками</li>
+              <li>Кілька складів/філій і перевірена робота через LAN</li>
+              <li>СТО для автомагазинів, варіанти товарів і складні атрибути</li>
               <li>Публічний продаж після наскрізного тестування</li>
             </ul>
             <span class="button button-quiet pricing-disabled" aria-disabled="true">Продаж ще не відкрито</span>
-            <p class="pricing-note">Наявність цих пунктів у плані не означає, що конектори вже готові або доступні.</p>
+            <p class="pricing-note">Це план майбутньої версії, не перелік доступних функцій. Не буде оплати за Pro, доки функції не реалізовані, перевірені й не готові до підтримки.</p>
           </article>
         </div>
       </div>
@@ -215,7 +243,7 @@
       <div class="faq-list">
         <details><summary>Для якого бізнесу підходить Kramo?</summary><p>Для товарної торгівлі, якій потрібен облік продажів, залишків, закупівель і фінансів; у системі також є спеціалізовані інструменти для автозапчастин.</p></details>
         <details><summary>Де зберігаються дані магазину?</summary><p>У локальному середовищі вашої інсталяції. Публічний сайт продукту розгортається окремо й не під'єднується до баз даних клієнтських інсталяцій.</p></details>
-        <details><summary>Чи можна під'єднати кілька комп'ютерів?</summary><p>Ліцензійний ліміт базового плану буде до 4 робочих місць. Спільну роботу кількох ПК можна вмикати лише після налаштування PostgreSQL, HTTPS і приймального тестування локальної мережі.</p></details>
+        <details><summary>Чи можна під'єднати кілька комп'ютерів?</summary><p>У базовій локальній SQLite-інсталяції наразі підтримується одне робоче місце. Спільну роботу через PostgreSQL/LAN буде включено до Pro лише після налаштування, тестування й готової процедури підтримки.</p></details>
         <details><summary>Чи доступна онлайн-демоверсія?</summary><p>Ізольоване вебдемо ще готується. Не використовуйте для знайомства з продуктом реальні дані клієнтів.</p></details>
       </div>
     </section>

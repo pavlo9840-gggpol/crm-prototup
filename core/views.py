@@ -1251,7 +1251,9 @@ def pos(request):
         init["resume_id"] = held.pk
         init["payment"] = held.payment_method
         if held.customer:
-            init["customer"] = _customer_json(held.customer)
+            init["customer"] = _customer_json(
+                held.customer, include_cars=request.company.business_type == "auto_parts"
+            )
             init["car"] = _car_json(held.car) if held.car_id else None
         init["cart"] = [_cart_line_json(i) for i in held.items.select_related("product", "supplier_item__supplier")]
     cats = {c.pk: c for c in company_queryset(Category.objects.all(), request)}
@@ -1273,7 +1275,10 @@ def pos(request):
     init["drawer"] = float(cashlib.to_dec(cashlib.total(shift.drawer))) if shift else None
     cs = CompanySettings.get(request.company)
     init["auto_print"], init["auto_print_format"] = cs.auto_print, cs.auto_print_format
-    return render(request, "core/pos.html", {"init": init, "shift": shift})
+    return render(request, "core/pos.html", {
+        "init": init, "shift": shift,
+        "is_auto_parts": request.company.business_type == "auto_parts",
+    })
 
 
 def _car_json(car):
@@ -1281,9 +1286,9 @@ def _car_json(car):
             "year": car.year}
 
 
-def _customer_json(c):
+def _customer_json(c, *, include_cars=True):
     return {"id": c.pk, "name": c.name, "pct": float(services.tier_pct(c, company=c.company)), "tier": c.markup_tier_id,
-            "cars": [_car_json(x) for x in c.cars.all()[:20]]}
+            "cars": [_car_json(x) for x in c.cars.all()[:20]] if include_cars else []}
 
 
 def _cart_line_json(i):
@@ -1332,13 +1337,18 @@ def pos_search(request):
 def pos_customer(request):
     q = request.GET.get("q", "").strip()
     cond = Q(name_lc__contains=q.lower()) | Q(phone__icontains=q)
-    pn = norm_plate(q)
-    if len(pn) >= 3:                                   # пошук за держномером або VIN авто
-        cond |= Q(cars__plate_norm__contains=pn)
-    if len(q) >= 5:
-        cond |= Q(cars__vin__icontains=q)
-    res = company_queryset(Customer.objects.filter(cond), request).distinct().prefetch_related("cars")[:8] if q else []
-    return JsonResponse({"results": [dict(_customer_json(c), phone=c.phone) for c in res]})
+    is_auto_parts = request.company.business_type == "auto_parts"
+    if is_auto_parts:
+        pn = norm_plate(q)
+        if len(pn) >= 3:
+            cond |= Q(cars__plate_norm__contains=pn)
+        if len(q) >= 5:
+            cond |= Q(cars__vin__icontains=q)
+    customers = Customer.objects.filter(cond)
+    if is_auto_parts:
+        customers = customers.prefetch_related("cars")
+    res = company_queryset(customers, request).distinct()[:8] if q else []
+    return JsonResponse({"results": [dict(_customer_json(c, include_cars=is_auto_parts), phone=c.phone) for c in res]})
 
 
 @tenant_cashier_only
@@ -1349,7 +1359,7 @@ def pos_customer_new(request):
     if not name or not phone:
         return JsonResponse({"error": "Потрібні ім'я і телефон"}, status=400)
     c, _ = Customer.objects.get_or_create(company=request.company, phone=phone, defaults={"name": name})
-    return JsonResponse(_customer_json(c))
+    return JsonResponse(_customer_json(c, include_cars=request.company.business_type == "auto_parts"))
 
 
 def _parse_cart(request):
@@ -1431,6 +1441,8 @@ def _clean_car(d):
 @tenant_cashier_only
 @require_POST
 def pos_car_new(request):
+    if request.company.business_type != "auto_parts":
+        raise PermissionDenied
     d = _jb(request)
     cust = get_object_or_404(company_queryset(Customer.objects.all(), request), pk=d.get("customer_id") or 0)
     f, err = _clean_car(d)

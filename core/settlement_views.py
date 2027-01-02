@@ -342,6 +342,7 @@ def customer_account(request, pk):
         "c": customer, "sales": sales, "sale_rows": rows, "account_totals": totals,
         "account_payments": payments, "account_advances": advances,
         "contact_history": interactions, "interaction_form": CustomerInteractionForm(),
+        "is_auto_parts": request.company.business_type == "auto_parts",
     })
 
 

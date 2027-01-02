@@ -8,6 +8,7 @@ from django import forms
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.validators import MinValueValidator
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -24,19 +25,21 @@ class DonationRequestForm(forms.Form):
         label="Сума одноразового донату, грн",
         max_digits=12,
         decimal_places=2,
-        min_value=Decimal("700.00"),
-        initial=Decimal("700.00"),
+        initial=Decimal("1.00"),
     )
     consent = forms.BooleanField(
         label="Погоджуюся на обробку контактних даних для заявки відповідно до Політики конфіденційності.",
         required=True,
     )
 
-    def __init__(self, *args, minimum=Decimal("700.00"), **kwargs):
+    def __init__(self, *args, minimum=Decimal("1.00"), **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["amount"].min_value = minimum
-        self.fields["amount"].initial = minimum
-        self.fields["amount"].help_text = f"Мінімум: {minimum:.2f} грн. Більшу суму можна вказати самостійно."
+        amount_field = self.fields["amount"]
+        amount_field.min_value = minimum
+        amount_field.validators.append(MinValueValidator(minimum))
+        amount_field.initial = minimum
+        amount_field.widget.attrs["min"] = str(minimum)
+        amount_field.help_text = f"Мінімум: {minimum:.2f} грн. Більшу суму можна вказати самостійно."
 
 
 class InstallationIdForm(forms.Form):

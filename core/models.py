@@ -1626,7 +1626,7 @@ class PublicPlan(models.Model):
     name = models.CharField("Назва тарифу", max_length=50)
     code = models.CharField("Код", max_length=20, unique=True)
     billing_type = models.CharField("Модель оплати", max_length=20, choices=BILLING_TYPES, default="monthly")
-    donation_minimum = models.DecimalField("Мінімальний одноразовий донат, грн", max_digits=10, decimal_places=2, default=700)
+    donation_minimum = models.DecimalField("Мінімальний одноразовий донат, грн", max_digits=10, decimal_places=2, default=1)
     license_duration_days = models.PositiveSmallIntegerField("Строк базової ліцензії, днів", default=90)
     price_monthly = models.PositiveIntegerField("Ціна за місяць, грн", null=True, blank=True)
     price_yearly = models.PositiveIntegerField("Ціна за рік, грн", null=True, blank=True)

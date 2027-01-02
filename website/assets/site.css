@@ -124,6 +124,12 @@ h1, h2, h3, p { margin-top: 0; }
 .feature-card p { min-height: 58px; margin: 0 0 14px; color: #74817f; font-size: 13px; line-height: 1.65; }
 .feature-link { color: #49806d; font-size: 11px; font-weight: 680; }
 
+.screenshots-section { padding-top: 40px; }
+.screenshots-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.screenshot-card { overflow: hidden; margin: 0; border: 1px solid #e1e8e1; border-radius: 15px; background: white; box-shadow: 0 12px 32px rgb(34 62 51 / 6%); }
+.screenshot-card img { display: block; width: 100%; aspect-ratio: 1.44; object-fit: contain; object-position: top left; background: #edf1f3; }
+.screenshot-card figcaption { padding: 12px 16px; color: #435b53; font-size: 12px; font-weight: 700; }
+
 .local-section { overflow: hidden; color: white; background: var(--navy); }
 .local-grid { display: grid; min-height: 570px; grid-template-columns: .9fr 1.1fr; align-items: center; gap: 72px; padding-block: 83px; }
 .local-art { position: relative; display: grid; min-height: 380px; place-items: center; }
@@ -228,6 +234,7 @@ h1, h2, h3, p { margin-top: 0; }
   .section { padding-block: 72px; }
   .section-heading { margin-bottom: 28px; }
   .feature-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .screenshots-grid { grid-template-columns: 1fr; gap: 12px; }
   .feature-card { min-height: 226px; padding: 18px 15px; }
   .feature-card h3 { font-size: 14px; }.feature-card p { font-size: 12px; }
   .feature-link { font-size: 10px; }

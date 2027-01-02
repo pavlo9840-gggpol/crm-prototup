@@ -62,15 +62,22 @@ class UserForm(forms.Form):
     username = forms.CharField(label="Логін", max_length=150)
     first_name = forms.CharField(label="Ім'я (для відображення)", max_length=150, required=False)
     role = forms.ChoiceField(label="Роль", choices=[("cashier", "Касир (лише каса, свої продажі та зміни)"),
-                                                    ("manager", "Менеджер"), ("mechanic", "Механік"),
+                                                    ("manager", "Менеджер"),
                                                     ("admin", "Адміністратор магазину"), ("owner", "Власник магазину")])
     is_active = forms.BooleanField(label="Активний (може входити)", required=False, initial=True)
     password = forms.CharField(label="Пароль", required=False, widget=forms.PasswordInput(render_value=False),
                                help_text="Мінімум 6 символів. Під час редагування залиште порожнім, щоб не змінювати.")
 
-    def __init__(self, *a, user=None, editing_self=False, editing_owner=False, **k):
+    def __init__(self, *a, user=None, editing_self=False, editing_owner=False, company=None,
+                 existing_role=None, **k):
         super().__init__(*a, **k)
         self.user_obj, self.editing = user, user is not None
+        if (company is not None and company.business_type == "auto_parts") or existing_role == "mechanic":
+            choices = list(self.fields["role"].choices)
+            choices.insert(2, ("mechanic", "Механік"))
+            self.fields["role"].choices = choices
+            if existing_role == "mechanic" and (company is None or company.business_type != "auto_parts"):
+                self.fields["role"].help_text = "Збережена роль зі старого профілю; новим працівникам вона недоступна."
         if not editing_owner:
             self.fields["role"].choices = [choice for choice in self.fields["role"].choices if choice[0] != "owner"]
         if editing_self or editing_owner:
@@ -119,7 +126,9 @@ def user_edit(request, pk=None):
         "is_active": membership.is_active,
     } if membership else {"role": "cashier", "is_active": True}
     form = UserForm(request.POST or None, initial=init, user=obj, editing_self=me,
-                    editing_owner=bool(membership and membership.role == "owner"))
+                    editing_owner=bool(membership and membership.role == "owner"),
+                    company=request.company,
+                    existing_role=membership.role if membership else None)
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
         if me:

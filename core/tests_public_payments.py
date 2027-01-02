@@ -61,7 +61,7 @@ class DonationRequestTests(TestCase):
             defaults={
                 "name": "Базовий",
                 "billing_type": "donation",
-                "donation_minimum": Decimal("700.00"),
+                "donation_minimum": Decimal("1.00"),
                 "license_duration_days": 90,
                 "max_users": 4,
                 "max_workstations": 4,
@@ -82,11 +82,11 @@ class DonationRequestTests(TestCase):
         )
 
     @override_settings(KRAMO_LICENSE_PUBLISHER_ENABLED=True)
-    def test_request_requires_minimum_and_stores_manual_order(self):
+    def test_any_positive_donation_is_accepted_and_stored_as_manual_order(self):
         invalid = self.client.post("/purchase/", {
             "customer_name": "Магазин",
             "customer_email": "owner@example.com",
-            "amount": "699.99",
+            "amount": "0.99",
             "consent": "on",
         })
         self.assertEqual(invalid.status_code, 200)
@@ -95,14 +95,14 @@ class DonationRequestTests(TestCase):
         response = self.client.post("/purchase/", {
             "customer_name": " Магазин ",
             "customer_email": "OWNER@example.com",
-            "amount": "750.50",
+            "amount": "1.00",
             "consent": "on",
         })
         self.assertEqual(response.status_code, 302)
         payment = PaymentRecord.objects.get()
         self.assertEqual(payment.provider, "manual")
         self.assertEqual(payment.status, "pending")
-        self.assertEqual(payment.amount, Decimal("750.50"))
+        self.assertEqual(payment.amount, Decimal("1.00"))
         self.assertEqual(payment.customer_email, "owner@example.com")
         self.assertEqual(payment.plan_code, "start")
         self.assertEqual(payment.payment_instructions, self.plan.payment_instructions)

@@ -4,6 +4,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.http import HttpResponse
 from django.test import RequestFactory, SimpleTestCase
 
+from core.admin_tools import UserForm
 from core.business_profiles import (
     AUTO_PARTS_NAV_ITEMS,
     ELECTRONICS_NAV_ITEMS,
@@ -159,3 +160,19 @@ class ChannelIntegrationProfileTests(SimpleTestCase):
         request.user = AnonymousUser()
         response = BusinessProfileMiddleware(lambda _request: HttpResponse("ok"))(request)
         self.assertEqual(response.status_code, 200)
+
+
+class StaffRoleProfileTests(SimpleTestCase):
+    def test_mechanic_role_is_only_available_to_auto_parts_profile(self):
+        retail = UserForm(company=SimpleNamespace(business_type="general_retail"))
+        auto_parts = UserForm(company=SimpleNamespace(business_type="auto_parts"))
+        self.assertNotIn("mechanic", dict(retail.fields["role"].choices))
+        self.assertIn("mechanic", dict(auto_parts.fields["role"].choices))
+
+    def test_existing_mechanic_membership_remains_editable_after_profile_change(self):
+        form = UserForm(
+            company=SimpleNamespace(business_type="general_retail"),
+            existing_role="mechanic",
+        )
+        self.assertIn("mechanic", dict(form.fields["role"].choices))
+        self.assertIn("старого профілю", form.fields["role"].help_text)
