@@ -11,7 +11,7 @@ from django.db.models import Sum
 from django.urls import reverse
 
 from core.models import BankAccount, BankTransaction, CashOperation, Product, Sale, SaleItem, Shift, SaleReturn, Purchase, Supplier, StockMovement, SupplierReturn, StockSerialUnit, SupplierReplacementReceipt, SupplierCompensation
-from core.services import StockError, _lock_products, create_purchase, create_return, save_held
+from core.services import StockError, _lock_products, add_movement, create_purchase, create_return, finalize_sale, save_held
 from core.tests_tenant_helpers import create_test_company
 
 
@@ -247,6 +247,123 @@ class FinancialIntegrityTests(TestCase):
         self.assertEqual(Sale.objects.filter(status=Sale.DONE).count(), 1)
         self.product.refresh_from_db()
         self.assertEqual(self.product.current_stock, Decimal("9.000"))
+
+    def test_held_checks_reserve_stock_from_other_sales_and_other_holds(self):
+        shift = Shift.objects.create(company=self.company, cashier=self.user, opening_cash=Decimal("0.00"), drawer={})
+        held = save_held(
+            self.user,
+            [(self.product, Decimal("7.000"), Decimal("20.00"), None)],
+            "cash",
+            None,
+            shift,
+            company=self.company,
+        )
+
+        with self.assertRaisesRegex(StockError, "доступно 3"):
+            save_held(
+                self.user,
+                [(self.product, Decimal("4.000"), Decimal("20.00"), None)],
+                "cash",
+                None,
+                shift,
+                company=self.company,
+            )
+        with self.assertRaisesRegex(StockError, "доступно 3"):
+            finalize_sale(
+                self.user,
+                [(self.product, Decimal("4.000"), Decimal("20.00"), None)],
+                "cash",
+                None,
+                shift,
+                company=self.company,
+            )
+
+        self.product.refresh_from_db()
+        held.refresh_from_db()
+        self.assertEqual(self.product.current_stock, Decimal("10.000"))
+        self.assertEqual(Sale.objects.filter(status=Sale.HELD).count(), 1)
+
+    def test_pos_shows_available_stock_and_restores_own_hold_on_resume(self):
+        shift = Shift.objects.create(company=self.company, cashier=self.user, opening_cash=Decimal("0.00"), drawer={})
+        held = save_held(
+            self.user,
+            [(self.product, Decimal("7.000"), Decimal("20.00"), None)],
+            "cash",
+            None,
+            shift,
+            company=self.company,
+        )
+        self.client.force_login(self.user)
+
+        search = self.client.get("/pos/search/?q=OF-001")
+        result = search.json()["results"][0]
+        self.assertEqual(result["stock"], 3.0)
+        self.assertEqual(result["on_hand"], 10.0)
+        self.assertEqual(result["reserved"], 7.0)
+
+        resume = self.client.get(f"/pos/?resume={held.pk}")
+        product = next(item for item in resume.context["init"]["products"] if item["id"] == self.product.pk)
+        self.assertEqual(product["st"], 10.0)
+        self.assertEqual(product["r"], 0.0)
+
+    def test_stock_movement_service_never_records_a_negative_balance(self):
+        with self.assertRaisesRegex(StockError, "нижче нуля"):
+            add_movement(
+                self.product, Decimal("-11.000"), "sale", "SALE-OVERDRAW", self.user,
+            )
+
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.current_stock, Decimal("10.000"))
+        self.assertFalse(StockMovement.objects.filter(doc_ref="SALE-OVERDRAW").exists())
+
+    def test_completing_a_held_check_consumes_its_reservation_once(self):
+        shift = Shift.objects.create(company=self.company, cashier=self.user, opening_cash=Decimal("0.00"), drawer={})
+        held = save_held(
+            self.user,
+            [(self.product, Decimal("7.000"), Decimal("20.00"), None)],
+            "cash",
+            None,
+            shift,
+            company=self.company,
+        )
+        finalized = finalize_sale(
+            self.user,
+            [(self.product, Decimal("7.000"), Decimal("20.00"), None)],
+            "cash",
+            None,
+            shift,
+            held=held,
+            company=self.company,
+        )
+
+        self.product.refresh_from_db()
+        held.refresh_from_db()
+        self.assertEqual(finalized.pk, held.pk)
+        self.assertEqual(finalized.status, Sale.DONE)
+        self.assertEqual(self.product.current_stock, Decimal("3.000"))
+        self.assertEqual(Sale.objects.filter(status=Sale.HELD).count(), 0)
+
+    def test_inventory_movement_history_is_paginated_without_losing_filters(self):
+        for index in range(205):
+            StockMovement.objects.create(
+                company=self.company,
+                product=self.product,
+                movement_type="purchase",
+                quantity_change=Decimal("1.000"),
+                balance_after=Decimal("10.000") + index,
+                doc_ref=f"PAGE-{index:03d}",
+                user=self.admin,
+            )
+        self.client.force_login(self.admin)
+        first_page = self.client.get("/inventory/movements/?type=purchase&q=PAGE")
+        self.assertEqual(first_page.context["movement_count"], 205)
+        self.assertEqual(len(first_page.context["moves"]), 100)
+        self.assertContains(first_page, "page=2")
+
+        third_page = self.client.get("/inventory/movements/?type=purchase&q=PAGE&page=3")
+        self.assertEqual(len(third_page.context["moves"]), 5)
+        self.assertEqual(third_page.context["selected_type"], "purchase")
+        self.assertEqual(third_page.context["q"], "PAGE")
 
     def test_pos_checkout_rounds_the_combined_total_once_for_card_payments(self):
         second = Product.objects.create(company=self.company, 

@@ -12,6 +12,7 @@ a{color:var(--pri)}h2{font-size:22px;letter-spacing:-.01em;margin:0 0 14px}h3{fo
 .top a:hover,.top button:hover{background:#ffffff1f;color:#fff}.top a.on{background:#ffffff2e;color:#fff;font-weight:600}.top form{margin:0}
 .top .who{color:#9fb0dc;font-size:13px;padding:0 6px;display:flex;align-items:center;gap:6px}.top .who i{width:26px;height:26px;border-radius:50%;background:#3157d5;color:#fff;font-style:normal;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:700}
 .top .nav{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}.top .nav::-webkit-scrollbar{display:none}
+.nav-mode-switch{display:flex;align-items:center;gap:2px;padding:3px;background:#e8edef;border-radius:10px;flex-shrink:0}.nav-mode-switch form{margin:0}.nav-mode-switch button{padding:5px 9px;border-radius:7px;color:#596873;font-size:12px}.nav-mode-switch button.on{background:#fff;color:#294b61;box-shadow:0 1px 3px rgba(27,39,51,.1);font-weight:700}
 .cashier-more{position:relative}.cashier-more summary{list-style:none;cursor:pointer;color:#cdd6f0;padding:7px 11px;border-radius:8px;font-size:14px;white-space:nowrap}.cashier-more summary::-webkit-details-marker{display:none}.cashier-more summary:hover,.cashier-more[open] summary{background:#ffffff1f;color:#fff}
 .cashier-more-menu{position:absolute;right:0;top:calc(100% + 6px);min-width:190px;padding:6px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(16,24,40,.18);z-index:40}
 .cashier-more-menu a{display:block;padding:8px 10px!important;color:var(--ink)!important;border-radius:7px}.cashier-more-menu a:hover,.cashier-more-menu a.on{background:var(--pri-soft)!important;color:var(--pri)!important}
@@ -102,6 +103,7 @@ input,select,textarea{border-color:#dce2e8;border-radius:9px}
 input:focus,select:focus,textarea:focus{border-color:#8aa3b5}
 .msg{box-shadow:none;border:1px solid #dce7ed;border-left:3px solid var(--pri)}
 @media(max-width:800px){.sidebar{top:60px;height:calc(100vh - 60px)}main{padding:16px 13px}.top{padding:0 12px}}
+@media(max-width:800px){.nav-mode-switch button{padding:5px 7px;font-size:11px}}
 
 /* Kramo comfort palette: reduce large pure-white surfaces without lowering text contrast. */
 :root{--bg:#e9edef;--card:#f1f3f4;--ink:#25313b;--mute:#65727d;--line:#d9dfe3;--side:#edf0f2;--pri:#496b83;--pri2:#36576f;--pri-soft:#e2e9ed;--sh:0 1px 5px rgba(29,43,53,.055);--ring:0 0 0 3px rgba(73,107,131,.2)}
@@ -199,15 +201,15 @@ main .tag[style*="#e1f5e9"]{background:var(--ok-soft)!important;color:var(--ok)!
 @media(max-width:760px){.dash-hero{align-items:stretch;flex-direction:column}.dash-kpi strong{font-size:21px}.dash-panel{padding:13px!important}}
 
 </style></head><body class="{% block bodyclass %}{% endblock %}">
-{% if user.is_authenticated %}<div class="top">{% if can_manage_company %}<button type="button" class="burger" id="burger" aria-label="Меню">☰</button>{% endif %}<b class="brand-lockup"><span class="brand-mark">K</span><span>Kramo</span><small>{{ company_name|default:"Магазин" }}</small></b>
-{% if not can_manage_company %}<div class="nav">{% for label, name in cashier_nav %}{% url name as href %}<a href="{{ href }}" class="{% if cur_url == name %}on{% endif %}">{{ label }}</a>{% endfor %}{% if cashier_more_nav %}<details class="cashier-more"><summary>Ще ▾</summary><div class="cashier-more-menu">{% for label, name in cashier_more_nav %}{% url name as href %}<a href="{{ href }}" class="{% if cur_url == name %}on{% endif %}">{{ label }}</a>{% endfor %}</div></details>{% endif %}</div>{% endif %}
+{% if user.is_authenticated %}<div class="top">{% if show_sidebar %}<button type="button" class="burger" id="burger" aria-label="Меню">☰</button>{% endif %}<b class="brand-lockup"><span class="brand-mark">K</span><span>Kramo</span><small>{{ company_name|default:"Магазин" }}</small></b>
+{% if nav_modes|length > 1 %}<div class="nav-mode-switch" aria-label="Режим роботи">{% for mode in nav_modes %}<form method="post" action="{% url 'set_nav_mode' %}">{% csrf_token %}<input type="hidden" name="mode" value="{{ mode.id }}"><button type="submit" class="{% if mode.active %}on{% endif %}" aria-pressed="{{ mode.active|yesno:'true,false' }}">{{ mode.label }}</button></form>{% endfor %}</div>{% endif %}
+{% if nav_mode == "cashier" %}<div class="nav">{% for label, name in cashier_nav %}{% url name as href %}<a href="{{ href }}" class="{% if cur_url == name %}on{% endif %}">{{ label }}</a>{% endfor %}</div>{% endif %}
 <span class="sp"></span>{% if can_manage_company %}{% for r in rates_chip %}<a href="{% url 'rates' %}" class="rate" title="Курс НБУ / ваш курс. Натисніть, щоб змінити{% if r.stale %}. Курс застарів!{% endif %}" style="font-weight:600;{% if r.stale %}color:#ffd27a{% endif %}">{{ r.code }} {{ r.rate|floatformat:2 }}{% if r.stale %} ⚠{% endif %}</a>{% endfor %}{% endif %}<span class="who"><i>{{ user.username|slice:":1"|upper }}</i><span>{{ user.username }}</span></span>
 <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button>Вийти</button></form></div>{% endif %}
-<div class="shell">{% if can_manage_company %}<nav class="sidebar" id="sidebar"><div class="sidebar-brand"><span>K</span><div><b>Kramo</b><small>{{ company_name|default:"Магазин" }}</small></div></div><div class="sidebar-section-label">РОБОЧИЙ ПРОСТІР</div>
+<div class="shell">{% if show_sidebar %}<nav class="sidebar" id="sidebar"><div class="sidebar-brand"><span>K</span><div><b>Kramo</b><small>{{ company_name|default:"Магазин" }}</small></div></div><div class="sidebar-section-label">{{ nav_mode_label|upper }}</div>
 {% for g in nav_groups %}{% if g.single %}<a class="solo {% if g.items.0.active %}on{% endif %}" href="{% url g.items.0.name %}"><span class="ic">{{ g.icon }}</span>{{ g.items.0.label }}</a>
 {% else %}<div class="grp {% if g.has_active %}open act{% endif %}" data-g="{{ g.title }}"><button type="button" class="gh"><span class="ic">{{ g.icon }}</span><span>{{ g.title }}</span><i>▸</i></button>
 <div class="gb">{% for it in g.items %}{% url it.name as href %}<a href="{{ href }}" class="{% if it.active %}on{% endif %}">{{ it.label }}</a>{% endfor %}</div></div>{% endif %}{% endfor %}
-{% if user.is_staff %}<div class="grp" data-g="Система"><button type="button" class="gh"><span class="ic">🧰</span><span>Система</span><i>▸</i></button><div class="gb"><a href="/admin/">Адмін-панель Django</a></div></div>{% endif %}
 </nav>{% endif %}
 <main>{% if installation_conflict %}<div class="msg error"><span>Виявлено більше одного локального магазину в базі. Для безпечного переходу з попередньої версії потрібне об'єднання даних; робота тимчасово обмежена, щоб не змішати записи.</span></div>{% endif %}{% for m in messages %}<div class="msg {{ m.tags }}"><span>{{ m }}</span><button type="button" class="x" aria-label="Закрити" onclick="this.parentNode.remove()">×</button></div>{% endfor %}{% block content %}{% endblock %}</main></div><script>
 (function(){var sb=document.getElementById('sidebar');if(!sb)return;var K='nav-open',st={};try{st=JSON.parse(localStorage.getItem(K)||'{}')}catch(e){}

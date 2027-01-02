@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from core.context import CASHIER_MORE_NAV, CASHIER_NAV, STAFF_NAV
+from core.context import CASHIER_NAV, NAV_GROUPS
 from core.tests_tenant_helpers import create_test_company
 
 
@@ -15,34 +15,39 @@ class UnifiedNavigationTests(TestCase):
         cls.company = create_test_company(cls.staff, "Dashboard test shop", [(cls.cashier, "cashier")])
 
     def test_every_staff_navigation_item_resolves(self):
-        for _group, items in STAFF_NAV:
-            for _label, route_name in items:
-                with self.subTest(group=_group, route=route_name):
-                    self.assertTrue(reverse(route_name))
+        for mode, groups in NAV_GROUPS.items():
+            for _group, items in groups:
+                for _label, route_name in items:
+                    with self.subTest(mode=mode, group=_group, route=route_name):
+                        self.assertTrue(reverse(route_name))
 
     def test_every_cashier_navigation_item_resolves(self):
-        self.assertLessEqual(len(CASHIER_NAV), 4)
-        for label, route_name in CASHIER_NAV + CASHIER_MORE_NAV:
+        self.assertLessEqual(len(CASHIER_NAV), 6)
+        for label, route_name in CASHIER_NAV:
             with self.subTest(label=label, route=route_name):
                 self.assertTrue(reverse(route_name))
 
 
-    def test_staff_navigation_uses_six_compact_workspaces_without_losing_routes(self):
+    def test_staff_navigation_has_separate_manager_and_admin_workspaces(self):
         self.assertEqual(
-            [group for group, _items in STAFF_NAV],
-            ["Огляд", "Продажі та замовлення", "Товари та склад",
-             "Постачальники та ціни", "Фінанси та звіти", "Налаштування"],
+            [group for group, _items in NAV_GROUPS["manager"]],
+            ["Огляд", "Продажі та закупівлі", "Товари та склад", "Фінанси"],
         )
-        routes = {route for _group, items in STAFF_NAV for _label, route in items}
-        self.assertTrue({"orders", "purchase_list", "customer_list", "report_daily",
+        routes = {route for _group, items in NAV_GROUPS["manager"] for _label, route in items}
+        self.assertTrue({"purchase_list", "customer_list", "report_daily",
                          "finance_ledger", "product_list", "supplier_list"} <= routes)
+        self.assertEqual(
+            {route for _label, route in NAV_GROUPS["admin"][0][1]},
+            {"user_list", "settings_home", "backup", "activate_license"},
+        )
 
     def test_sidebar_keeps_current_group_open_and_other_groups_collapsed_by_default(self):
         self.client.force_login(self.staff)
+        self.client.post(reverse("set_nav_mode"), {"mode": "manager"})
         response = self.client.get(reverse("dashboard"))
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'data-g="Продажі та замовлення"')
-        self.assertContains(response, 'data-g="Фінанси та звіти"')
+        self.assertContains(response, 'data-g="Продажі та закупівлі"')
+        self.assertContains(response, 'data-g="Фінанси"')
 
     def test_design_settings_page_and_preset_are_saved_per_company(self):
         self.client.force_login(self.staff)
@@ -139,12 +144,12 @@ class UnifiedNavigationTests(TestCase):
         response = self.client.get(reverse("dashboard"))
         self.assertRedirects(response, reverse("pos"), fetch_redirect_response=False)
 
-    def test_cashier_navigation_keeps_frequent_routes_visible_and_groups_the_rest(self):
+    def test_cashier_navigation_keeps_cash_customer_and_receipt_routes_visible(self):
         self.client.force_login(self.cashier)
         response = self.client.get(reverse("shift"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Каса")
-        self.assertContains(response, "Відкладені")
-        self.assertContains(response, "Замовлення")
-        self.assertContains(response, "Ще ▾")
+        self.assertContains(response, "Продажі та повернення")
+        self.assertContains(response, "Клієнти")
+        self.assertContains(response, "Відкладені чеки")
         self.assertContains(response, "Готівка")

@@ -44,6 +44,7 @@ urlpatterns = [
     path("shipments/<int:pk>/create-ttn/", sh.shipment_create_ttn, name="shipment_create_ttn"),
     path("shipments/<int:pk>/track/", sh.shipment_track, name="shipment_track"),
     path("logout/", auth.LogoutView.as_view(), name="logout"),
+    path("navigation/mode/", v.set_nav_mode, name="set_nav_mode"),
     path("", v.dashboard, name="dashboard"),
     path("products/", v.product_list, name="product_list"),
     path("products/new/", v.product_edit, name="product_new"),

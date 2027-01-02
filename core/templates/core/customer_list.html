@@ -2,8 +2,8 @@
 {% block title %}Клієнти · {{ company_name|default:"Kramo" }}{% endblock %}
 {% block content %}
 <header class="page-intro">
-  <div><h2>Клієнти</h2><p>Контакти покупців, історія покупок та взаєморозрахунки</p></div>
-  <div class="page-actions"><a class="btn green" href="{% url 'customer_new' %}">＋ Додати клієнта</a></div>
+  <div><h2>Клієнти</h2><p>{% if can_manage_customers %}Контакти покупців, історія покупок та взаєморозрахунки{% else %}Контактний довідник для роботи з покупцями{% endif %}</p></div>
+  {% if can_manage_customers %}<div class="page-actions"><a class="btn green" href="{% url 'customer_new' %}">＋ Додати клієнта</a></div>{% endif %}
 </header>
 <form class="filter" role="search">
   <label style="flex:1;min-width:220px">Пошук клієнта
@@ -20,12 +20,12 @@
 </form>
 <div class="table-wrap">
 <table>
-  <thead><tr><th>Клієнт</th><th>Телефон</th><th>Сегмент</th><th class="n">Сума покупок</th><th>Остання покупка</th></tr></thead>
+  <thead><tr><th>Клієнт</th><th>Телефон</th><th>Сегмент</th>{% if can_manage_customers %}<th class="n">Сума покупок</th><th>Остання покупка</th>{% endif %}</tr></thead>
   <tbody>
   {% for c in customers %}
-    <tr><td><strong><a href="{% url 'customer_detail' c.pk %}">{{ c.name }}</a></strong><div class="muted" style="font-size:12px;margin-top:3px"><a href="{% url 'customer_account' c.pk %}">Відкрити рахунок →</a></div></td><td>{{ c.phone|default:"—" }}</td><td>{{ c.get_segment_display }}</td><td class="n">{{ c.total_spent|default:0|floatformat:2 }} ₴</td><td>{{ c.last|date:"d.m.Y"|default:"—" }}</td></tr>
+    <tr><td><strong>{% if can_manage_customers %}<a href="{% url 'customer_detail' c.pk %}">{{ c.name }}</a>{% else %}{{ c.name }}{% endif %}</strong>{% if can_manage_customers %}<div class="muted" style="font-size:12px;margin-top:3px"><a href="{% url 'customer_account' c.pk %}">Відкрити рахунок →</a></div>{% endif %}</td><td>{{ c.phone|default:"—" }}</td><td>{{ c.get_segment_display }}</td>{% if can_manage_customers %}<td class="n">{{ c.total_spent|default:0|floatformat:2 }} ₴</td><td>{{ c.last|date:"d.m.Y"|default:"—" }}</td>{% endif %}</tr>
   {% empty %}
-    <tr><td colspan="5" style="padding:28px;text-align:center"><strong>Клієнтів не знайдено</strong><div class="muted" style="margin-top:5px">Змініть пошуковий запит або додайте першого клієнта.</div></td></tr>
+    <tr><td colspan="{% if can_manage_customers %}5{% else %}3{% endif %}" style="padding:28px;text-align:center"><strong>Клієнтів не знайдено</strong><div class="muted" style="margin-top:5px">Змініть пошуковий запит або додайте першого клієнта.</div></td></tr>
   {% endfor %}
   </tbody>
 </table>

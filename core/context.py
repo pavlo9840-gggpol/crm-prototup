@@ -2,54 +2,42 @@ from .models import CompanySettings
 from .theme_config import theme_css_for_config
 from .business_profiles import navigation_items_for_profile
 
-# Шість робочих розділів замість розростання меню: пов'язані процеси згруповані разом.
-STAFF_NAV = [
-    ("Огляд", [("Головна", "dashboard")]),
-    ("Продажі та замовлення", [
-        ("Каса", "pos"), ("Продажі та повернення", "sale_list"),
-        ("Відкладені чеки", "held_list"), ("Продажі менеджерів", "manager_sales"),
-        ("Клієнти", "customer_list"), ("Замовлення в дорозі", "orders"),
-        ("Приймання накладної", "receive_home"), ("Відправлення", "shipment_list"),
-        ("Закупівлі", "purchase_list"), ("Зміна касира", "shift"),
-        ("Готівка в касі", "drawer"),
-    ]),
-    ("Товари та склад", [
-        ("Товари", "product_list"), ("Залишки", "inventory"),
-        ("Інвентаризація", "inventory_count_list"), ("Рух товарів", "inventory_movements"),
-        ("Списання / коригування", "adjustment_list"), ("Партії та терміни", "stock_batches"),
-        ("Серійні номери / IMEI", "stock_serials"), ("Гарантійні звернення", "warranty_claims"),
-        ("Категорії", "category_list"),
-        ("Імпорт / експорт", "product_import"),
-    ]),
-    ("Постачальники та ціни", [
-        ("Постачальники", "supplier_list"), ("Прайси постачальників", "supplier_prices"),
-        ("Підбір за авто", "car_parts"), ("Каталог запчастин", "catalogue_home"),
-        ("Аналоги та OE-номери", "crossrefs"), ("Імпорт OE-номерів", "parts_import"),
-        ("Курси валют", "rates"), ("Націнки клієнтів", "markup_list"),
-        ("Правила цін", "price_rules"), ("Перегляд цін", "price_review"),
-    ]),
-    ("Фінанси та звіти", [
-        ("Доходи та витрати", "finance_ledger"), ("Взаєморозрахунки", "settlements_home"),
-        ("Банківські рахунки", "bank_ledger"), ("Зарплата менеджерів", "payroll"),
-        ("Плани оплати", "pay_plans"), ("Денний звіт", "report_daily"),
-        ("Місячний звіт", "report_monthly"), ("Рейтинг товарів", "report_top"),
-        ("Прибуток і маржа", "report_profit"), ("Залишки", "report_stock"),
-        ("Друк залишків", "print_stock_report"), ("Друк руху товарів", "print_movement_report"),
-    ]),
-    ("Налаштування", [
-        ("Дизайнер бланків", "designer_home"), ("Профіль магазину", "business_profile"),
-        ("Фірма та рахунки", "company_settings"), ("Користувачі", "user_list"),
-        ("Ліцензія", "activate_license"), ("Резервні копії", "backup"), ("Дизайн", "design_settings"),
-    ]),
-]
 CASHIER_NAV = [
-    ("Каса", "pos"), ("Відкладені", "held_list"), ("Замовлення", "orders"),
-    ("Зміна", "shift"),
+    ("Каса", "pos"), ("Продажі та повернення", "sale_list"),
+    ("Клієнти", "customer_list"), ("Відкладені чеки", "held_list"),
+    ("Зміна", "shift"), ("Готівка", "drawer"),
 ]
-CASHIER_MORE_NAV = [
-    ("Приймання", "receive_home"), ("Підбір за авто", "car_parts"),
-    ("Мої продажі", "manager_sales"), ("Чеки", "sale_list"), ("Готівка", "drawer"),
-]
+NAV_GROUPS = {
+    "manager": [
+        ("Огляд", [("Головна", "dashboard")]),
+        ("Продажі та закупівлі", [
+            ("Продажі та повернення", "sale_list"), ("Закупівлі", "purchase_list"),
+            ("Клієнти", "customer_list"), ("Постачальники", "supplier_list"),
+        ]),
+        ("Товари та склад", [
+            ("Товари", "product_list"), ("Залишки", "inventory"),
+            ("Інвентаризація", "inventory_count_list"), ("Рух товарів", "inventory_movements"),
+            ("Списання / коригування", "adjustment_list"),
+        ]),
+        ("Фінанси", [
+            ("Доходи та витрати", "finance_ledger"), ("Взаєморозрахунки", "settlements_home"),
+            ("Банківські рахунки", "bank_ledger"), ("Денний звіт", "report_daily"),
+            ("Місячний звіт", "report_monthly"), ("Прибуток і маржа", "report_profit"),
+            ("Звіт залишків", "report_stock"),
+        ]),
+    ],
+    "admin": [
+        ("Адміністрування", [
+            ("Користувачі", "user_list"), ("Налаштування", "settings_home"),
+            ("Резервні копії", "backup"), ("Ліцензія", "activate_license"),
+        ]),
+    ],
+}
+NAV_MODE_LABELS = {
+    "cashier": "Касир",
+    "manager": "Керівник",
+    "admin": "Адміністратор",
+}
 MECHANIC_NAV = []
 
 # Внутрішні сторінки підсвічують батьківський пункт меню.
@@ -79,10 +67,22 @@ ALIASES = {
 }
 
 ICONS = {
-    "Огляд": "🏠", "Продажі та замовлення": "🧾",
-    "Товари та склад": "📦", "Постачальники та ціни": "🏷️",
-    "Фінанси та звіти": "₴", "Налаштування": "⚙️",
+    "Огляд": "🏠", "Продажі та закупівлі": "🧾",
+    "Товари та склад": "📦", "Фінанси": "₴", "Адміністрування": "⚙️",
 }
+
+
+def available_nav_modes(user, membership, company_access):
+    if not company_access:
+        return []
+    role = membership.role if membership and membership.is_active else ""
+    if user.is_superuser or role in ("owner", "admin"):
+        return ["cashier", "manager", "admin"]
+    if role == "manager":
+        return ["cashier", "manager"]
+    if role == "cashier":
+        return ["cashier"]
+    return []
 
 
 def layout(request):
@@ -105,6 +105,17 @@ def layout(request):
         )
     )
     active_company = getattr(request, "company", None)
+    modes = available_nav_modes(u, membership, company_access)
+    default_mode = (
+        "admin" if modes and modes[-1] == "admin"
+        else "manager" if "manager" in modes
+        else "cashier" if "cashier" in modes
+        else ""
+    )
+    nav_mode = request.session.get("kramo_nav_mode", default_mode)
+    if nav_mode not in modes:
+        nav_mode = default_mode
+
     tracking_modes = None
     if active_company and can_manage_company:
         from .models import Product
@@ -115,8 +126,8 @@ def layout(request):
     from .license_entitlements import NAV_FEATURES, feature_is_enabled
     active_license = getattr(request, "active_license", None)
     groups = []
-    if can_manage_company:
-        for title, items in STAFF_NAV:
+    if can_manage_company and nav_mode in NAV_GROUPS:
+        for title, items in NAV_GROUPS[nav_mode]:
             items = navigation_items_for_profile(
                 items,
                 active_company.business_type if active_company else None,
@@ -128,8 +139,6 @@ def layout(request):
                     if not NAV_FEATURES.get(name)
                     or feature_is_enabled(active_license, NAV_FEATURES[name])
                 ]
-            if title == "Налаштування" and not u.is_superuser:
-                items = [(label, name) for label, name in items if name != "backup"]
             if not items:
                 continue
             rows = [{"label": lbl, "name": name, "active": name == cur} for lbl, name in items]
@@ -139,7 +148,7 @@ def layout(request):
             })
 
     chip = []
-    if can_manage_company:
+    if can_manage_company and nav_mode == "manager":
         try:
             from . import currency
             late = currency.latest_rates()
@@ -148,23 +157,12 @@ def layout(request):
         except Exception:
             chip = []
 
-    cashier_items = (
-        MECHANIC_NAV if membership and membership.role == "mechanic"
-        else CASHIER_NAV if active_company and company_access and not can_manage_company else []
-    )
-    cashier_more_items = (
-        CASHIER_MORE_NAV
-        if active_company and company_access and not can_manage_company
+    cashier_items = CASHIER_NAV if (
+        nav_mode == "cashier" and active_company and company_access
         and (not membership or membership.role != "mechanic")
-        else []
-    )
+    ) else MECHANIC_NAV if membership and membership.role == "mechanic" else []
     cashier_items = navigation_items_for_profile(
         cashier_items,
-        active_company.business_type if active_company else None,
-        tracking_modes=tracking_modes,
-    )
-    cashier_more_items = navigation_items_for_profile(
-        cashier_more_items,
         active_company.business_type if active_company else None,
         tracking_modes=tracking_modes,
     )
@@ -174,16 +172,17 @@ def layout(request):
             if not NAV_FEATURES.get(name)
             or feature_is_enabled(active_license, NAV_FEATURES[name])
         ]
-        cashier_more_items = [
-            (label, name) for label, name in cashier_more_items
-            if not NAV_FEATURES.get(name)
-            or feature_is_enabled(active_license, NAV_FEATURES[name])
-        ]
 
     return {
         "nav_groups": groups,
         "cashier_nav": cashier_items,
-        "cashier_more_nav": cashier_more_items,
+        "nav_modes": [
+            {"id": mode, "label": NAV_MODE_LABELS[mode], "active": mode == nav_mode}
+            for mode in modes
+        ],
+        "nav_mode": nav_mode,
+        "nav_mode_label": NAV_MODE_LABELS.get(nav_mode, ""),
+        "show_sidebar": can_manage_company and nav_mode in NAV_GROUPS,
         "can_manage_company": can_manage_company,
         "cur_url": cur,
         "company_name": CompanySettings.get(active_company).name if active_company else "",

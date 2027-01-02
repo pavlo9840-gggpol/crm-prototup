@@ -6,7 +6,7 @@ from django.utils import timezone
 from unittest.mock import patch
 from django.urls import reverse
 
-from core.models import (Company, StaffMembership, Product, StockAdjustment, StockMovement,
+from core.models import (Company, Customer, StaffMembership, Product, StockAdjustment, StockMovement,
                          FinanceEntry, BankAccount, BankTransaction, SettlementPayment, Shipment, Supplier, PurchaseOrder, PurchaseOrderItem, Purchase, Sale, SupplierClaim, InventoryCount, InventoryCountItem, PurchaseItem, SupplierReturn, StockBatch, StockSerialUnit)
 
 
@@ -121,6 +121,55 @@ class StaffAccessControlTests(TestCase):
         for route in ("user_list", "user_new", "backup"):
             with self.subTest(user=root.username, route=route):
                 self.assertEqual(self.client.get(reverse(route)).status_code, 200)
+
+    def test_navigation_modes_are_available_only_to_authorized_staff_roles(self):
+        StaffMembership.objects.create(company=self.company, user=self.cashier, role="cashier")
+
+        self.client.force_login(self.staff)
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.context["nav_mode"], "admin")
+        self.assertEqual(
+            [mode["id"] for mode in response.context["nav_modes"]],
+            ["cashier", "manager", "admin"],
+        )
+        self.assertTrue(response.context["show_sidebar"])
+        self.assertContains(response, "Резервні копії")
+
+        response = self.client.post(reverse("set_nav_mode"), {"mode": "manager"})
+        self.assertEqual(response.status_code, 302)
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.context["nav_mode"], "manager")
+        self.assertIn(
+            "inventory_count_list",
+            [item["name"] for group in response.context["nav_groups"] for item in group["items"]],
+        )
+        self.assertNotIn(
+            "backup",
+            [item["name"] for group in response.context["nav_groups"] for item in group["items"]],
+        )
+
+        self.client.force_login(self.cashier)
+        response = self.client.get(reverse("sale_list"))
+        self.assertEqual(response.context["nav_mode"], "cashier")
+        self.assertEqual([mode["id"] for mode in response.context["nav_modes"]], ["cashier"])
+        self.assertFalse(response.context["show_sidebar"])
+        self.assertIn("pos", [name for _label, name in response.context["cashier_nav"]])
+        customer = Customer.objects.create(
+            company=self.company, name="Read-only customer", phone="+380000000000",
+            total_spent=Decimal("125.00"),
+        )
+        response = self.client.get(reverse("customer_list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, customer.name)
+        self.assertContains(response, customer.phone)
+        self.assertNotContains(response, "125.00")
+        self.assertNotContains(response, "Відкрити рахунок")
+        self.assertEqual(self.client.get(reverse("customer_detail", args=[customer.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("customer_edit", args=[customer.pk])).status_code, 403)
+        self.assertEqual(
+            self.client.post(reverse("set_nav_mode"), {"mode": "admin"}).status_code,
+            403,
+        )
 
     def test_cashier_cannot_create_users_or_trigger_backup_by_direct_post(self):
         User = get_user_model()

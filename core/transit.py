@@ -26,7 +26,7 @@ from .models import (StaffMembership, CrossRef, Customer, CustomerCar, MarkupTie
                      SupplierApi, SupplierItem, SupplierPriceChange, norm_sku)
 from .crosses import analog_levels
 from .services import StockError
-from .views import D0, get_date, simple_form, tenant_staff_only, tenant_cashier_only
+from .views import D0, _with_available_stock, get_date, simple_form, tenant_staff_only, tenant_cashier_only
 from .tenant_context import company_queryset, company_required
 
 User = get_user_model()
@@ -403,10 +403,14 @@ def pos_lookup(request):
         return JsonResponse({"analogs": [], "suppliers": []})
     levels = analog_levels(qn, company=request.company) if len(qn) >= 3 else {}
     an = set(levels)
+    analog_qs = _with_available_stock(
+        Product.objects.filter(company=request.company, is_active=True, current_stock__gt=0, sku_norm__in=an),
+        request.company,
+    )[:10] if an else []
     analogs = [{"id": p.pk, "n": p.name, "s": p.sku, "b": p.barcode or "", "p": float(p.price), "a": p.allow_price_change,
-                "st": float(p.current_stock), "u": p.unit, "k": float(p.cost_price), "br": p.brand,
+                "st": float(p.available_stock), "u": p.unit, "k": float(p.cost_price), "br": p.brand,
                 "lv": levels.get(p.sku_norm, "")}
-               for p in Product.objects.filter(company=request.company, is_active=True, current_stock__gt=0, sku_norm__in=an)[:10]] if an else []
+               for p in analog_qs]
     cond = Q(sku_norm=qn) | Q(sku_norm__in=an) | Q(sku_norm__startswith=qn)
     toks = [t for t in re.split(r"\s+", q) if len(t) >= 2]
     if len(q) >= 4 and toks:
@@ -422,12 +426,17 @@ def pos_lookup(request):
                               default=Value(4), output_field=IntegerField()))
           .order_by("rank", "cost")[:40])
     rs = pricing.RuleSet(company=request.company)
+    supplier_rows = list(qs)
+    supplier_product_ids = {item.product_id for item in supplier_rows if item.product_id}
+    available_by_product = dict(_with_available_stock(
+        Product.objects.filter(pk__in=supplier_product_ids), request.company,
+    ).values_list("pk", "available_stock"))
     sup = [{"si": i.pk, "brand": i.brand, "sku": i.sku, "name": i.name, "sup": i.supplier.name, "cost": float(i.cost),
             "avail": float(i.qty_avail) if i.qty_avail is not None else None,
             "kind": "exact" if i.rank == 0 else "analog" if i.rank <= 3 else "like",
             "lv": levels.get(i.sku_norm, ""),
             "rl": pricing.rule_json(rs.for_(i.brand, i.product.category_id if i.product_id else None)),
-            "stock": float(i.product.current_stock) if i.product_id else 0} for i in qs]
+            "stock": float(available_by_product.get(i.product_id, D0)) if i.product_id else 0} for i in supplier_rows]
     fit = _fit_checker(request.GET.get("car"), [(a["br"].upper(), norm_sku(a["s"])) for a in analogs] + [(i["brand"], norm_sku(i["sku"])) for i in sup], request.company)
     for a in analogs:
         a["fit"] = fit(a["br"].upper(), norm_sku(a["s"]))

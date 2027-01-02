@@ -10,9 +10,10 @@ from django.contrib import messages
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.db import transaction
-from django.db.models import (Count, DecimalField, ExpressionWrapper, F, Max, Prefetch, Q, Sum)
-from django.db.models.functions import TruncDate
+from django.db.models import (Count, DecimalField, ExpressionWrapper, F, Max, OuterRef, Prefetch, Q, Subquery, Sum, Value)
+from django.db.models.functions import Coalesce, TruncDate
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -31,6 +32,26 @@ from .license_entitlements import feature_is_enabled
 
 D0 = Decimal("0")
 DEC = DecimalField(max_digits=14, decimal_places=2)
+STOCK_DEC = DecimalField(max_digits=14, decimal_places=3)
+
+
+def _with_available_stock(queryset, company, exclude_sale_id=None):
+    held_items = SaleItem.objects.filter(
+        product_id=OuterRef("pk"),
+        sale__company=company,
+        sale__status=Sale.HELD,
+        source=SaleItem.STOCK,
+    )
+    if exclude_sale_id is not None:
+        held_items = held_items.exclude(sale_id=exclude_sale_id)
+    held_items = held_items.order_by().values("product_id").annotate(total=Sum("quantity")).values("total")[:1]
+    return queryset.annotate(
+        reserved_quantity=Coalesce(
+            Subquery(held_items, output_field=STOCK_DEC),
+            Value(D0, output_field=STOCK_DEC),
+            output_field=STOCK_DEC,
+        )
+    ).annotate(available_stock=F("current_stock") - F("reserved_quantity"))
 
 
 def staff_only(view):
@@ -68,6 +89,21 @@ def tenant_cashier_only(view):
             raise PermissionDenied
         return view(request, *args, **kwargs)
     return wrapper
+
+
+@login_required
+@company_required
+@require_POST
+def set_nav_mode(request):
+    from .context import available_nav_modes
+
+    membership = getattr(request, "staff_membership", None)
+    allowed = available_nav_modes(request.user, membership, bool(getattr(request, "company_access", False)))
+    mode = request.POST.get("mode", "")
+    if mode not in allowed:
+        raise PermissionDenied
+    request.session["kramo_nav_mode"] = mode
+    return redirect("pos" if mode == "cashier" else "dashboard")
 
 
 def _jb(request):
@@ -1263,9 +1299,17 @@ def pos(request):
             cid = cats[cid].parent_id
         return cid
     products = [{"id": p.pk, "n": p.name, "s": p.sku, "b": p.barcode or "", "p": float(p.price), "a": p.allow_price_change,
-                 "st": float(p.current_stock), "c": root(p.category_id), "f": p.is_favorite, "u": p.unit,
+                 "st": float(p.available_stock), "on": float(p.current_stock), "r": float(p.reserved_quantity),
+                 "c": root(p.category_id), "f": p.is_favorite, "u": p.unit,
                  "k": float(p.cost_price), "br": p.brand, "tm": p.tracking_mode}
-                for p in company_queryset(Product.objects.filter(is_active=True).exclude(from_supplier=True, current_stock__lte=0), request)]
+                for p in _with_available_stock(
+                    company_queryset(
+                        Product.objects.filter(is_active=True).exclude(from_supplier=True, current_stock__lte=0),
+                        request,
+                    ),
+                    request.company,
+                    exclude_sale_id=init["resume_id"],
+                )]
     init["products"] = products
     init["tiers"] = [{"id": t.pk, "name": t.name, "pct": float(t.percent)} for t in company_queryset(MarkupTier.objects.all(), request)]
     dt = company_queryset(MarkupTier.objects.filter(is_default=True), request).first()
@@ -1305,7 +1349,8 @@ def _cart_line_json(i):
 
 def product_json(p):
     return {"id": p.pk, "name": p.name, "sku": p.sku, "barcode": p.barcode or "", "price": float(p.price),
-            "allow": p.allow_price_change, "stock": float(p.current_stock), "unit": p.unit}
+            "allow": p.allow_price_change, "stock": float(p.available_stock),
+            "on_hand": float(p.current_stock), "reserved": float(p.reserved_quantity), "unit": p.unit}
 
 
 @tenant_cashier_only
@@ -1313,7 +1358,7 @@ def pos_search(request):
     q = request.GET.get("q", "").strip()
     if not q:
         return JsonResponse({"results": [], "exact": False})
-    qs = company_queryset(Product.objects.filter(is_active=True), request)
+    qs = _with_available_stock(company_queryset(Product.objects.filter(is_active=True), request), request.company)
     exact = qs.filter(Q(barcode=q) | Q(sku__iexact=q)).first()
     if exact is None:
         # Use a company-scoped subquery for additional barcodes.
@@ -1541,9 +1586,12 @@ def held_list(request):
 
 
 @tenant_cashier_only
+@transaction.atomic
 @require_POST
 def held_delete(request, pk):
-    s = get_object_or_404(company_queryset(Sale.objects.all(), request), pk=pk, status=Sale.HELD)
+    s = get_object_or_404(
+        company_queryset(Sale.objects.select_for_update(), request), pk=pk, status=Sale.HELD
+    )
     if s.cashier_id != request.user.id and not _can_manage_company(request):
         raise PermissionDenied
     s.delete()
@@ -1657,12 +1705,17 @@ def sale_return_settle(request, pk, return_pk):
 @company_required
 @tenant_staff_only
 def inventory(request):
-    base_qs = company_queryset(Product.objects.select_related("category").filter(is_active=True), request)
+    base_qs = _with_available_stock(
+        company_queryset(Product.objects.select_related("category").filter(is_active=True), request),
+        request.company,
+    )
     stats = base_qs.aggregate(
         total=Count("pk"),
-        low=Count("pk", filter=Q(current_stock__gt=0, current_stock__lte=F("min_stock"))),
-        out=Count("pk", filter=Q(current_stock__lte=0)),
+        low=Count("pk", filter=Q(available_stock__gt=0, available_stock__lte=F("min_stock"))),
+        out=Count("pk", filter=Q(available_stock__lte=0)),
         units=Sum("current_stock"),
+        reserved=Sum("reserved_quantity"),
+        available=Sum("available_stock"),
         cost_value=Sum(ExpressionWrapper(F("current_stock") * F("cost_price"), output_field=DEC)),
     )
     qs = base_qs
@@ -1672,11 +1725,11 @@ def inventory(request):
     if cat.isdigit():
         qs = qs.filter(category_id=cat)
     if st == "out":
-        qs = qs.filter(current_stock__lte=0)
+        qs = qs.filter(available_stock__lte=0)
     elif st == "low":
-        qs = qs.filter(current_stock__gt=0, current_stock__lte=F("min_stock"))
+        qs = qs.filter(available_stock__gt=0, available_stock__lte=F("min_stock"))
     elif st == "ok":
-        qs = qs.filter(current_stock__gt=F("min_stock"))
+        qs = qs.filter(available_stock__gt=F("min_stock"))
     sort = request.GET.get("sort", "name")
     sort_map = {"name": "name", "-name": "-name", "stock": "current_stock", "-stock": "-current_stock",
                 "value": "stock_cost_value", "-value": "-stock_cost_value"}
@@ -1684,8 +1737,10 @@ def inventory(request):
         if "value" in sort:
             qs = qs.annotate(stock_cost_value=ExpressionWrapper(F("current_stock") * F("cost_price"), output_field=DEC))
         qs = qs.order_by(sort_map[sort], "name")
+    page_obj = Paginator(qs, 100).get_page(request.GET.get("page"))
     return render(request, "core/inventory.html", {
-        "products": qs, "categories": company_queryset(Category.objects.all(), request),
+        "products": page_obj.object_list, "page_obj": page_obj,
+        "categories": company_queryset(Category.objects.all(), request),
         "q": q, "cat": cat, "st": st, "sort": sort, "stats": stats,
     })
 
@@ -2039,8 +2094,13 @@ def inventory_movements(request):
         incoming=Sum("quantity_change", filter=Q(quantity_change__gt=0)),
         outgoing=Sum("quantity_change", filter=Q(quantity_change__lt=0)),
     )
+    page_obj = Paginator(qs, 100).get_page(request.GET.get("page"))
+    page_params = request.GET.copy()
+    page_params.pop("page", None)
+    page_params.pop("export", None)
     return render(request, "core/movements.html", {
-        "moves": qs[:300], "movement_count": count, "products": company_queryset(Product.objects.all(), request),
+        "moves": page_obj.object_list, "page_obj": page_obj, "page_query": page_params.urlencode(),
+        "movement_count": count, "products": company_queryset(Product.objects.all(), request),
         "types": StockMovement.TYPES, "q": q, "selected_product": product_id,
         "selected_type": movement_type, "date_from": request.GET.get("from", ""),
         "date_to": request.GET.get("to", ""),
@@ -2050,15 +2110,15 @@ def inventory_movements(request):
 
 
 # ---------- Customers ----------
-@login_required
-@company_required
-@tenant_staff_only
+@tenant_cashier_only
 def customer_list(request):
-    # Customer.total_spent is maintained by the sales workflow; do not shadow
-    # the concrete model field with an aggregate annotation.
-    qs = company_queryset(Customer.objects.annotate(
-        last=Max("sales__created_at", filter=Q(sales__company=request.company, sales__status="done")),
-    ), request)
+    can_manage_customers = _can_manage_company(request)
+    qs = Customer.objects.all()
+    if can_manage_customers:
+        qs = qs.annotate(
+            last=Max("sales__created_at", filter=Q(sales__company=request.company, sales__status="done")),
+        )
+    qs = company_queryset(qs, request)
     q = request.GET.get("q", "").strip()
     segment = request.GET.get("segment", "").strip()
     if q:
@@ -2069,6 +2129,7 @@ def customer_list(request):
         segment = ""
     return render(request, "core/customer_list.html", {
         "customers": qs, "q": q, "segments": Customer.SEGMENTS, "selected_segment": segment,
+        "can_manage_customers": can_manage_customers,
     })
 
 

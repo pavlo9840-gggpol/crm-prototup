@@ -306,6 +306,7 @@ class DesignerTest(TestCase):
         a = StockAdjustment.objects.get(); self.assertContains(self.adm.get(f"/print/writeoff/?ids={a.pk}"), "ADJ-")
         self.assertContains(self.adm.get("/inventory/adjustments/"), "ADJ-")
         # list pages with group-print bar and sidebar groups
+        self.adm.post("/navigation/mode/", {"mode": "manager"})
         for url in ("/sales/", "/purchases/", "/products/", "/inventory/", "/inventory/movements/", "/inventory/adjustments/"):
             r = self.adm.get(url); self.assertEqual(r.status_code, 200, url)
         self.assertContains(self.adm.get("/products/"), "Друк вибраних")
@@ -600,7 +601,10 @@ class V4Test(TestCase):
     def test_new_pages_and_nav(self):
         for url in ("/users/", "/users/new/", f"/users/{self.admin.pk}/edit/", "/backup/", "/products/import/", "/products/", "/designer/"):
             self.assertEqual(self.adm.get(url).status_code, 200, url)
-        r = self.adm.get("/users/"); self.assertContains(r, 'data-g="Система"'); self.assertContains(r, "Резервні копії")
+        r = self.adm.get("/users/")
+        self.assertNotContains(r, 'data-g="Система"')
+        self.assertContains(r, "Резервні копії")
+        self.assertContains(r, "Керівник")
 
 
 from django.test import TransactionTestCase

@@ -5,7 +5,7 @@
   <div><h2>Рух товару</h2><p>Історія надходжень, продажів, повернень та коригувань залишків</p></div>
   <div class="page-actions"><a class="btn gray" href="{% url 'inventory_movements' %}?{{ request.GET.urlencode }}&export=csv">↓ Експорт CSV</a><a class="btn" target="_blank" href="{% url 'print_movement_report' %}?{{ request.GET.urlencode }}">Друк звіту</a></div>
 </header>
-<p class="muted">Знайдено записів: <strong>{{ movement_count }}</strong>{% if movement_count > 300 %}. Показано перші 300 — звузьте фільтр для точного пошуку.{% endif %}</p>
+<p class="muted">Знайдено записів: <strong>{{ movement_count }}</strong>. Сторінка {{ page_obj.number }} з {{ page_obj.paginator.num_pages }}.</p>
 <form class="filter">
   <label style="flex:1;min-width:220px">Пошук<input name="q" value="{{ q }}" placeholder="Товар, артикул, документ, оператор або примітка"></label>
   <label>Товар<select name="product"><option value="">Усі товари</option>{% for p in products %}<option value="{{ p.pk }}"{% if selected_product == p.pk|stringformat:"s" %} selected{% endif %}>{{ p.name }}</option>{% endfor %}</select></label>
@@ -22,4 +22,9 @@
 <thead><tr><th>Час</th><th>Товар</th><th>Тип</th><th class="n">Зміна</th><th class="n">Залишок після</th><th>Документ</th><th>Оператор</th><th>Примітка</th></tr></thead>
 <tbody>{% for m in moves %}<tr><td>{{ m.created_at|date:"d.m.Y H:i" }}</td><td><strong>{{ m.product.name }}</strong></td><td>{{ m.get_movement_type_display }}</td><td class="n">{{ m.quantity_change|floatformat:"-3" }}</td><td class="n">{{ m.balance_after|floatformat:"-3" }}</td><td>{{ m.doc_ref|default:"—" }}</td><td>{{ m.user|default:"—" }}</td><td>{{ m.note|default:"—" }}</td></tr>{% empty %}<tr><td colspan="8" style="padding:28px;text-align:center"><strong>Рухів за цими умовами не знайдено</strong><div class="muted">Спробуйте змінити фільтри або період.</div></td></tr>{% endfor %}</tbody>
 </table></div>
+{% if page_obj.has_other_pages %}<nav class="page-actions" aria-label="Сторінки журналу рухів" style="justify-content:center;margin:14px 0">
+  {% if page_obj.has_previous %}<a class="btn gray sm" href="?{% if page_query %}{{ page_query }}&{% endif %}page={{ page_obj.previous_page_number }}">← Назад</a>{% endif %}
+  <span class="muted" style="align-self:center">Сторінка {{ page_obj.number }} з {{ page_obj.paginator.num_pages }}</span>
+  {% if page_obj.has_next %}<a class="btn gray sm" href="?{% if page_query %}{{ page_query }}&{% endif %}page={{ page_obj.next_page_number }}">Далі →</a>{% endif %}
+</nav>{% endif %}
 {% endblock %}

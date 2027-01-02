@@ -36,10 +36,26 @@ def _lock_products(product_ids, company=None):
     return {p.pk: p for p in qs.order_by("pk")}
 
 
+def _reserved_stock(product, exclude_sale_id=None):
+    qs = SaleItem.objects.filter(
+        product=product,
+        sale__company_id=product.company_id,
+        sale__status=Sale.HELD,
+        source=SaleItem.STOCK,
+    )
+    if exclude_sale_id is not None:
+        qs = qs.exclude(sale_id=exclude_sale_id)
+    return qs.aggregate(total=models.Sum("quantity"))["total"] or D0
+
+
+@transaction.atomic
 def add_movement(product, change, mtype, doc="", user=None, note=""):
     """The ONLY place that changes Product.current_stock."""
     p = Product.objects.select_for_update().get(pk=product.pk, company_id=product.company_id)
-    p.current_stock += Decimal(change)
+    change = Decimal(change)
+    if p.current_stock + change < D0:
+        raise StockError(f"{p.name}: рух не може зменшити залишок нижче нуля.")
+    p.current_stock += change
     p.save(update_fields=["current_stock"])
     return StockMovement.objects.create(company=p.company, product=p, movement_type=mtype, quantity_change=change,
                                         balance_after=p.current_stock, doc_ref=doc, note=note, user=user)
@@ -193,6 +209,7 @@ def _can_manage(user, company):
                                             role__in=("owner", "admin", "manager")).exists()
 
 
+@transaction.atomic
 def save_held(user, lines, payment, customer, shift, held=None, car=None, company=None):
     company = company or (shift.company if shift else (lines[0][0].company if lines else None))
     if company is None or any(p.company_id != company.pk for p, *_ in lines):
@@ -205,12 +222,36 @@ def save_held(user, lines, payment, customer, shift, held=None, car=None, compan
         raise StockError("Касова зміна належить іншому магазину")
     if shift and shift.cashier_id != user.pk and not _can_manage(user, company):
         raise StockError("Немає доступу до цієї касової зміни")
-    if held and held.company_id != company.pk:
-        raise StockError("Чернетка належить іншому магазину")
-    if held and held.cashier_id != user.pk and not _can_manage(user, company):
-        raise StockError("Немає доступу до цієї чернетки")
+    if held:
+        held = Sale.objects.select_for_update().filter(
+            pk=held.pk, company=company, status=Sale.HELD
+        ).first()
+        if held is None:
+            raise StockError("Цю чернетку вже проведено або видалено. Створіть новий чек.")
+        if held.cashier_id != user.pk and not _can_manage(user, company):
+            raise StockError("Немає доступу до цієї чернетки")
     if any(x and x.get("si") and (x["si"].company_id != company.pk or x["si"].supplier.company_id != company.pk) for *_a, x in lines):
         raise StockError("Позиція постачальника належить іншому магазину")
+
+    stock_need = {}
+    for product, quantity, _price, extra in lines:
+        if quantity <= D0:
+            raise StockError(f"{product.name}: кількість має бути більшою за нуль.")
+        if not (extra and extra.get("si")):
+            stock_need[product.pk] = stock_need.get(product.pk, D0) + quantity
+    locked_products = _lock_products(stock_need, company=company)
+    if set(locked_products) != set(stock_need):
+        raise StockError("Один із товарів не належить цьому магазину")
+    for product_id, quantity in stock_need.items():
+        product = locked_products[product_id]
+        reserved_elsewhere = _reserved_stock(product, exclude_sale_id=held.pk if held else None)
+        available = product.current_stock - reserved_elsewhere
+        if available < quantity:
+            raise StockError(
+                f"Товару {product.name} недостатньо для резерву: доступно "
+                f"{available.normalize():f}, потрібно {quantity.normalize():f}."
+            )
+
     sale = held or Sale(company=company, cashier=user, status=Sale.HELD)
     sale.shift, sale.customer, sale.payment_method = shift, customer, payment
     sale.car = car if customer else None
@@ -277,8 +318,13 @@ def finalize_sale(user, lines, payment, customer, shift, held=None, pay=None, ca
         raise StockError("Один із товарів не належить цьому магазину")
     for pk, q in need.items():
         fresh = locked_products[pk]
-        if fresh.current_stock < q:
-            raise StockError(f"Товару {fresh.name} недостатньо, поточний залишок {fresh.current_stock.normalize():f}")
+        reserved_elsewhere = _reserved_stock(fresh, exclude_sale_id=held.pk if held else None)
+        available = fresh.current_stock - reserved_elsewhere
+        if available < q:
+            raise StockError(
+                f"Товару {fresh.name} недостатньо: доступно {available.normalize():f}, "
+                f"потрібно {q.normalize():f}."
+            )
     sale = held or Sale(company=company, cashier=user)
     sale.status = Sale.DONE
     sale.shift, sale.customer, sale.payment_method = shift, customer, payment
@@ -593,8 +639,13 @@ def apply_adjustment(user, adj_form, company=None):
     adj.user = user
     sign = 1 if adj.kind == "surplus" else -1
     p = Product.objects.select_for_update().get(pk=adj.product.pk, company=company)
-    if sign < 0 and p.current_stock < adj.quantity:
-        raise StockError(f"Недостатньо залишку ({p.current_stock.normalize():f})")
+    if sign < 0:
+        available = p.current_stock - _reserved_stock(p)
+        if available < adj.quantity:
+            raise StockError(
+                f"Недостатньо залишку для коригування ({available.normalize():f}); "
+                f"товар у відкладених чеках зарезервовано."
+            )
     adj.save()
     add_movement(p, sign * adj.quantity, adj.kind, f"ADJ-{adj.pk:06d}", user,
                  note=(adj.get_reason_display() + " " + adj.note).strip())
@@ -621,6 +672,12 @@ def approve_inventory_count(user, inventory_count, company):
             raise StockError(f"Товар «{product.name}» використовує спеціальний облік. Його не можна коригувати загальною інвентаризацією.")
         if item.counted_quantity < 0:
             raise StockError(f"Фактична кількість товару «{product.name}» не може бути від'ємною.")
+        reserved = _reserved_stock(product)
+        if item.counted_quantity < reserved:
+            raise StockError(
+                f"Для товару «{product.name}» зарезервовано {reserved.normalize():f}. "
+                "Скасуйте або завершіть відкладені чеки перед затвердженням меншого залишку."
+            )
         later_movements = StockMovement.objects.filter(
             company=company, product=product, created_at__gt=count.created_at
         ).aggregate(total=models.Sum("quantity_change"))["total"] or D0

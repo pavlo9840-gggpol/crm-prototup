@@ -5,7 +5,7 @@ from django.test import TestCase
 
 from core import services
 from core.models import (
-    InventoryCount, InventoryCountItem, Product, ProductBarcode, StockAdjustment, StockMovement,
+    InventoryCount, InventoryCountItem, Product, ProductBarcode, Sale, Shift, StockAdjustment, StockMovement,
 )
 from core.services import StockError
 from core.tests_tenant_helpers import create_test_company
@@ -184,6 +184,77 @@ class InventoryCountWorkflowTests(TestCase):
         self.assertEqual(movement.quantity_change, D("-2.000"))
         self.assertIn("Пошкодження", movement.note)
         self.assertIn("Пошкоджена упаковка при прийманні", movement.note)
+
+    def test_inventory_approval_cannot_reduce_stock_below_held_check_reservations(self):
+        shift = Shift.objects.create(
+            company=self.company, cashier=self.user, opening_cash=D("0.00"), drawer={},
+        )
+        held = services.save_held(
+            self.user,
+            [(self.product, D("8"), D("20"), None)],
+            "cash",
+            None,
+            shift,
+            company=self.company,
+        )
+        count = self.create_count()
+        item = count.items.get(product=self.product)
+        item.counted_quantity = D("7")
+        item.save(update_fields=["counted_quantity"])
+
+        with self.assertRaisesRegex(StockError, "зарезервовано 8"):
+            services.approve_inventory_count(self.user, count, self.company)
+
+        count.refresh_from_db()
+        self.product.refresh_from_db()
+        self.assertEqual(count.status, InventoryCount.DRAFT)
+        self.assertEqual(self.product.current_stock, D("10"))
+        self.assertEqual(StockMovement.objects.filter(doc_ref=count.number).count(), 0)
+        self.assertEqual(Sale.objects.get(pk=held.pk).status, Sale.HELD)
+
+    def test_writeoff_cannot_consume_stock_reserved_by_held_check(self):
+        shift = Shift.objects.create(
+            company=self.company, cashier=self.user, opening_cash=D("0.00"), drawer={},
+        )
+        services.save_held(
+            self.user,
+            [(self.product, D("8"), D("20"), None)],
+            "cash",
+            None,
+            shift,
+            company=self.company,
+        )
+        response = self.client.post("/inventory/adjust/", {
+            "product": self.product.pk, "kind": "writeoff", "quantity": "3.000",
+            "reason": "damaged", "note": "Списання поверх резерву",
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "товар у відкладених чеках зарезервовано")
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.current_stock, D("10"))
+        self.assertFalse(StockAdjustment.objects.exists())
+
+    def test_inventory_lists_physical_reserved_and_available_stock(self):
+        shift = Shift.objects.create(
+            company=self.company, cashier=self.user, opening_cash=D("0.00"), drawer={},
+        )
+        services.save_held(
+            self.user,
+            [(self.product, D("8"), D("20"), None)],
+            "cash",
+            None,
+            shift,
+            company=self.company,
+        )
+
+        response = self.client.get("/inventory/")
+        product = response.context["products"][0]
+        self.assertEqual(product.current_stock, D("10"))
+        self.assertEqual(product.reserved_quantity, D("8"))
+        self.assertEqual(product.available_stock, D("2"))
+        self.assertEqual(response.context["stats"]["available"], D("2"))
+        self.assertContains(response, "Доступно: 2")
 
     def test_movement_history_csv_export_respects_filters_and_has_utf8_bom(self):
         services.add_movement(self.product, D("3"), "purchase", "PUR-CSV", self.user, "CSV test")
